@@ -2,16 +2,53 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\IpadInstance;
+use App\Models\AnswerOption;
 use Illuminate\Database\Seeder;
 
 class AnswerOptionSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        //
+        $options = [
+            'Reception iPad' => [
+                'Very good',
+                'Good',
+                'Average',
+                'Bad',
+                'Very bad',
+            ],
+
+            'Sales iPad' => [
+                'Excellent',
+                'Satisfied',
+                'Neutral',
+                'Unsatisfied',
+            ],
+
+            'Support iPad' => [
+                'Very helpful',
+                'Helpful',
+                'Not helpful',
+            ],
+        ];
+
+        foreach ($options as $ipadName => $answers) {
+            $ipad = IpadInstance::where('name', $ipadName)
+                ->firstOrFail();
+
+            foreach ($answers as $index => $answer) {
+                AnswerOption::updateOrCreate(
+                    [
+                        'ipad_instance_id' => $ipad->id,
+                        'sort_order' => $index + 1,
+                    ],
+                    [
+                        'value' => $index + 1,
+                        'text' => $answer,
+                    ]
+                );
+            }
+        }
     }
 }
