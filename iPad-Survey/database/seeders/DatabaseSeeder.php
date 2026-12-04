@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
+
 class DatabaseSeeder extends Seeder
 {
     /**
@@ -16,8 +17,8 @@ class DatabaseSeeder extends Seeder
     {
         DB::table('users')->insert([
             'name' => Str::random(10),
-            'email' => Str::random(10).'frankaukema1998@gmailcom',
-            'password' => Hash::make('password'),
+            'email' => env('ADMIN_MAIL'),
+            'password' => Hash::make(env('ADMIN_PASSWORD')),
         ]);
 
         $this->call([
