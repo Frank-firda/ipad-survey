@@ -2,23 +2,16 @@
 
 namespace Database\Factories;
 
-use App\Models\WorkshopOption;
+use App\Models\IpadInstance;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/**
- * @extends Factory<WorkshopOption>
- */
 class WorkshopOptionFactory extends Factory
 {
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
         return [
-            //
+            'ipad_instance_id' => IpadInstance::factory(),
+            'text' => 'Workshop ' . fake()->unique()->word(),
         ];
     }
 }

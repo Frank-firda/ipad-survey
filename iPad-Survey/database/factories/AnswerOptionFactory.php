@@ -2,23 +2,24 @@
 
 namespace Database\Factories;
 
-use App\Models\AnswerOption;
+use App\Models\IpadInstance;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/**
- * @extends Factory<AnswerOption>
- */
 class AnswerOptionFactory extends Factory
 {
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
     public function definition(): array
     {
         return [
-            //
+            'ipad_instance_id' => IpadInstance::factory(),
+            'value' => fake()->numberBetween(1, 5),
+            'text' => fake()->randomElement([
+                'Very good',
+                'Good',
+                'Average',
+                'Bad',
+                'Very bad',
+            ]),
+            'sort_order' => fake()->numberBetween(1, 5),
         ];
     }
 }
