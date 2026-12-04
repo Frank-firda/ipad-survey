@@ -6,20 +6,21 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('answer_options', function (Blueprint $table) {
             $table->id();
-            $table->timestamps();
+
+            $table->foreignId('ipad_instance_id')
+                ->constrained('ipad_instances')
+                ->cascadeOnDelete();
+
+            $table->smallInteger('value');
+            $table->string('text', 255);
+            $table->smallInteger('sort_order');
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('answer_options');

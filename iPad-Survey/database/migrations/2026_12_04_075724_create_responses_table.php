@@ -6,20 +6,24 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('responses', function (Blueprint $table) {
             $table->id();
-            $table->timestamps();
+
+            $table->foreignId('ipad_instance_id')
+                ->constrained('ipad_instances')
+                ->cascadeOnDelete();
+
+            $table->foreignId('answer_option_id')
+                ->constrained('answer_options')
+                ->cascadeOnDelete();
+
+            $table->string('answer_text', 255);
+            $table->timestamp('created_at')->useCurrent();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('responses');
