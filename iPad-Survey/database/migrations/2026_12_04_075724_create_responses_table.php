@@ -19,6 +19,11 @@ return new class extends Migration
                 ->constrained('answer_options')
                 ->cascadeOnDelete();
 
+            $table->foreignId('workshop_option_id')
+                ->nullable()
+                ->constrained('workshop_options')
+                ->nullOnDelete();
+
             $table->string('answer_text', 255);
             $table->timestamp('created_at')->useCurrent();
         });
