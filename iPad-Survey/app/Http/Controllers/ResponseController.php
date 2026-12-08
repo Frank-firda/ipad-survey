@@ -2,65 +2,178 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\IpadInstance;
 use App\Models\Response;
-use App\Http\Requests\StoreResponseRequest;
-use App\Http\Requests\UpdateResponseRequest;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ResponseController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function index(Request $request): View
     {
-        //
+        $filters = $this->validatedFilters($request);
+
+        $responses = $this->filteredResponses($filters)->paginate(20)->withQueryString();
+        $instances = IpadInstance::query()->orderBy('name')->get(['id', 'name']);
+
+        return view('responses.index', compact('responses', 'instances', 'filters'));
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
+    public function export(Request $request): StreamedResponse
     {
-        //
+        $filters = $this->validatedFilters($request);
+        $responses = $this->filteredResponses($filters)->get();
+
+        return response()->streamDownload(function () use ($responses): void {
+            $output = fopen('php://output', 'w');
+            fwrite($output, "\xEF\xBB\xBF");
+            fputcsv($output, ['Datum en tijd', 'iPad-instantie', 'Workshop', 'Antwoord', 'Score'], ';');
+
+            foreach ($responses as $response) {
+                fputcsv($output, [
+                    $response->created_at->format('Y-m-d H:i:s'),
+                    $this->spreadsheetCell($response->ipadInstance->name),
+                    $this->spreadsheetCell($response->workshopOption?->text ?? ''),
+                    $this->spreadsheetCell($response->answer_text),
+                    $response->answerOption->value,
+                ], ';');
+            }
+
+            fclose($output);
+        }, 'ipad-survey-antwoorden.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(StoreResponseRequest $request)
+    public function pair(Request $request): RedirectResponse
     {
-        //
+        $data = $request->validate([
+            'pairing_code' => ['required', 'string', 'max:20'],
+        ], [
+            'pairing_code.required' => 'Vul de koppelcode in.',
+        ]);
+
+        $instance = IpadInstance::query()
+            ->where('is_active', true)
+            ->where('pairing_code', Str::upper(trim($data['pairing_code'])))
+            ->first();
+
+        if (! $instance) {
+            return back()
+                ->withInput()
+                ->withErrors(['pairing_code' => 'Deze koppelcode is niet geldig. Controleer de code en probeer het opnieuw.']);
+        }
+
+        $request->session()->put('kiosk_instance_id', $instance->id);
+
+        return redirect()->route('kiosk.survey');
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(Response $response)
+    public function survey(Request $request): View|RedirectResponse
     {
-        //
+        $instanceId = $request->session()->get('kiosk_instance_id');
+        $instance = $instanceId
+            ? IpadInstance::with(['workshopOptions', 'answerOptions' => fn ($query) => $query->orderBy('sort_order')])->find($instanceId)
+            : null;
+
+        if (! $instance || ! $instance->is_active) {
+            $request->session()->forget('kiosk_instance_id');
+
+            return redirect()->route('kiosk.pair');
+        }
+
+        return view('kiosk.survey', compact('instance'));
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Response $response)
+    public function store(Request $request): RedirectResponse
     {
-        //
+        $instanceId = $request->session()->get('kiosk_instance_id');
+        $instance = $instanceId ? IpadInstance::find($instanceId) : null;
+
+        if (! $instance || ! $instance->is_active) {
+            $request->session()->forget('kiosk_instance_id');
+
+            return redirect()->route('kiosk.pair');
+        }
+
+        $workshopRule = $instance->workshopOptions()->exists() ? 'required' : 'nullable';
+        $data = $request->validate([
+            'answer_option_id' => ['required', 'integer', 'exists:answer_options,id'],
+            'workshop_option_id' => [$workshopRule, 'integer', 'exists:workshop_options,id'],
+        ], [
+            'answer_option_id.required' => 'Selecteer een antwoord.',
+            'answer_option_id.exists' => 'Dit antwoord is niet geldig. Probeer het opnieuw.',
+            'workshop_option_id.required' => 'Selecteer een workshop.',
+            'workshop_option_id.exists' => 'Deze workshop is niet geldig. Probeer het opnieuw.',
+        ]);
+
+        $answerOption = $instance->answerOptions()->find($data['answer_option_id']);
+        $workshopOption = isset($data['workshop_option_id'])
+            ? $instance->workshopOptions()->find($data['workshop_option_id'])
+            : null;
+
+        if (! $answerOption || (isset($data['workshop_option_id']) && ! $workshopOption)) {
+            return back()->withErrors(['answer_option_id' => 'De gekozen optie is niet geldig. Probeer het opnieuw.']);
+        }
+
+        try {
+            DB::transaction(function () use ($instance, $answerOption, $workshopOption): void {
+                $instance->responses()->create([
+                    'answer_option_id' => $answerOption->id,
+                    'workshop_option_id' => $workshopOption?->id,
+                    'answer_text' => $answerOption->text,
+                ]);
+
+                $instance->update(['last_seen_at' => now()]);
+            });
+        } catch (QueryException $exception) {
+            Log::error('Failed to save a kiosk response.', [
+                'ipad_instance_id' => $instance->id,
+                'exception' => $exception,
+            ]);
+
+            return back()
+                ->withInput()
+                ->with('response_error', 'Je antwoord kon niet worden opgeslagen. Controleer de verbinding en probeer het opnieuw.');
+        }
+
+        return redirect()->route('kiosk.survey')->with('response_saved', true);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(UpdateResponseRequest $request, Response $response)
+    private function filteredResponses(array $filters)
     {
-        //
+        return Response::query()
+            ->with(['ipadInstance', 'workshopOption', 'answerOption'])
+            ->when($filters['instance'] ?? null, fn ($query, $instance) => $query->where('ipad_instance_id', $instance))
+            ->when($filters['from'] ?? null, fn ($query, $from) => $query->where('created_at', '>=', Carbon::parse($from)->startOfMinute()->toDateTimeString()))
+            ->when($filters['to'] ?? null, fn ($query, $to) => $query->where('created_at', '<=', Carbon::parse($to)->endOfMinute()->toDateTimeString()))
+            ->latest('created_at');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(Response $response)
+    private function validatedFilters(Request $request): array
     {
-        //
+        $rules = [
+            'instance' => ['nullable', 'integer', 'exists:ipad_instances,id'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date'],
+        ];
+
+        if ($request->filled('from')) {
+            $rules['to'][] = 'after_or_equal:from';
+        }
+
+        return $request->validate($rules);
+    }
+
+    private function spreadsheetCell(string $value): string
+    {
+        return preg_match('/^[\t\r ]*[=+\-@]/u', $value) === 1 ? "'".$value : $value;
     }
 }

@@ -1,3 +1,50 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@600&family=Libertinus+Serif&family=Work+Sans:wght@300;400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+[x-cloak] {
+    display: none !important;
+}
+
+@layer base {
+    [type='text'],
+    [type='email'],
+    [type='url'],
+    [type='password'],
+    [type='number'],
+    [type='date'],
+    [type='datetime-local'],
+    [type='month'],
+    [type='search'],
+    [type='tel'],
+    [type='time'],
+    [type='week'],
+    textarea,
+    select {
+        @apply rounded-none border-firda-stroke text-[13px] text-firda-ink shadow-none placeholder:text-firda-muted focus:border-firda-primary focus:ring-firda-primary;
+    }
+}
+
+@layer components {
+    .btn-primary {
+        @apply inline-flex h-[38px] items-center justify-center bg-firda-primary px-[13px] text-[13px] font-semibold leading-[18px] text-white hover:bg-firda-active focus:outline-none focus:ring-2 focus:ring-firda-primary focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
+    .btn-secondary {
+        @apply inline-flex h-[38px] items-center justify-center border border-firda-stroke bg-white px-[13px] text-[13px] font-semibold leading-[18px] text-firda-ink hover:bg-firda-mist focus:outline-none focus:ring-2 focus:ring-firda-primary focus:ring-offset-2;
+    }
+
+    .panel {
+        @apply overflow-hidden border border-firda-line bg-white;
+    }
+
+    .alert-error {
+        @apply flex items-start gap-2 border-l-4 border-[#885824] bg-firda-alert px-[11px] py-2 text-[13px] font-medium leading-[19px] text-firda-danger;
+    }
+
+    .alert-success {
+        @apply flex items-start gap-2 border-l-4 border-firda-primary bg-firda-mist px-[11px] py-2 text-[13px] font-medium leading-[19px] text-firda-primary;
+    }
+}
