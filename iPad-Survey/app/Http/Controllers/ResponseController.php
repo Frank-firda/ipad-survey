@@ -141,7 +141,11 @@ class ResponseController extends Controller
             return redirect()->route('home');
         }
 
-        return view('kiosk.survey', compact('instance'));
+        return view('kiosk.survey', [
+            'instance' => $instance,
+            'kioskState' => $this->kioskState($instance),
+            'idleRatings' => $this->idleRatings($instance),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -174,7 +178,9 @@ class ResponseController extends Controller
             : null;
 
         if (! $answerOption || (isset($data['workshop_option_id']) && ! $workshopOption)) {
-            return back()->withErrors(['answer_option_id' => 'De gekozen optie is niet geldig. Probeer het opnieuw.']);
+            return back()
+                ->withInput()
+                ->withErrors(['answer_option_id' => 'De gekozen optie is niet geldig. Probeer het opnieuw.']);
         }
 
         try {
@@ -199,6 +205,67 @@ class ResponseController extends Controller
         }
 
         return redirect()->route('kiosk.survey')->with('response_saved', true);
+    }
+
+    /**
+     * @return array{sent: bool, workshopId: string, ratingText: string, answers: array<string, list<array{id: int, text: string}>>}
+     */
+    private function kioskState(IpadInstance $instance): array
+    {
+        $answers = [];
+        $oldAnswerId = (string) old('answer_option_id', '');
+        $ratingText = '';
+
+        foreach ($instance->workshopOptions as $workshop) {
+            $options = [];
+
+            foreach ($workshop->answerOptions as $option) {
+                $options[] = [
+                    'id' => $option->id,
+                    'text' => $option->text,
+                ];
+
+                if ($oldAnswerId !== '' && (string) $option->id === $oldAnswerId) {
+                    $ratingText = $option->text;
+                }
+            }
+
+            $answers[(string) $workshop->id] = $options;
+        }
+
+        return [
+            'sent' => (bool) session('response_saved'),
+            'workshopId' => (string) old('workshop_option_id', ''),
+            'ratingText' => $ratingText,
+            'answers' => $answers,
+        ];
+    }
+
+    /**
+     * Ratings shown before a workshop is chosen. The same label is listed once,
+     * so a visitor can pick it and then choose any workshop that offers it.
+     *
+     * @return list<string>
+     */
+    private function idleRatings(IpadInstance $instance): array
+    {
+        $ratings = [];
+        $seen = [];
+
+        foreach ($instance->workshopOptions as $workshop) {
+            foreach ($workshop->answerOptions as $option) {
+                $key = mb_strtolower(trim($option->text));
+
+                if ($key === '' || isset($seen[$key])) {
+                    continue;
+                }
+
+                $seen[$key] = true;
+                $ratings[] = $option->text;
+            }
+        }
+
+        return $ratings;
     }
 
     private function instanceFromCode(Request $request): ?IpadInstance

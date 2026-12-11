@@ -75,7 +75,8 @@ class IpadSurveyFlowTest extends TestCase
         $this->post(route('kiosk.response.store'), [
             'workshop_option_id' => $workshop->id,
             'answer_option_id' => $answer->id,
-        ])->assertRedirect(route('kiosk.survey'));
+        ])->assertRedirect(route('kiosk.survey'))
+            ->assertSessionHas('response_saved', true);
 
         $this->assertDatabaseHas('responses', [
             'ipad_instance_id' => $instance->id,
@@ -84,6 +85,91 @@ class IpadSurveyFlowTest extends TestCase
             'answer_text' => 'Zeer goed',
         ]);
         $this->assertNotNull($instance->fresh()->last_seen_at);
+
+        $confirmation = $this->get(route('kiosk.survey'));
+        $confirmation->assertOk()->assertSee('Je antwoord is opgeslagen.');
+        $this->assertStringContainsString('\u0022sent\u0022:true', $confirmation->getContent());
+        $this->assertDoesNotMatchRegularExpression('/\schecked(?=[\s=>])/', $confirmation->getContent());
+
+        $start = $this->get(route('kiosk.survey'));
+        $start->assertOk();
+        $this->assertStringContainsString('\u0022sent\u0022:false', $start->getContent());
+        $this->assertStringNotContainsString('\u0022sent\u0022:true', $start->getContent());
+        $this->assertDoesNotMatchRegularExpression('/\schecked(?=[\s=>])/', $start->getContent());
+    }
+
+    public function test_kiosk_survey_lets_visitors_choose_a_rating_and_workshop_in_either_order(): void
+    {
+        $instance = IpadInstance::create([
+            'name' => 'iPad Hoofdingang',
+            'question_text' => 'Hoe heb je dit ervaren?',
+            'pairing_code' => 'FIR-82K9-PQ4M',
+        ]);
+        $techniek = $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
+        $media = $instance->workshopOptions()->create(['text' => 'Workshop Media & Design']);
+        $techniekRating = $techniek->answerOptions()->create([
+            'value' => 4,
+            'text' => 'Tevreden',
+            'sort_order' => 1,
+        ]);
+        $mediaRating = $media->answerOptions()->create([
+            'value' => 4,
+            'text' => 'Tevreden',
+            'sort_order' => 1,
+        ]);
+        $media->answerOptions()->create([
+            'value' => 1,
+            'text' => 'Slecht',
+            'sort_order' => 2,
+        ]);
+
+        $this->post(route('kiosk.pair.store'), ['pairing_code' => $instance->pairing_code]);
+
+        $page = $this->get(route('kiosk.survey'));
+        $page->assertOk()
+            ->assertSee('Workshop Techniek')
+            ->assertSee('Workshop Media & Design')
+            ->assertSee('Tevreden')
+            ->assertSee('Slecht')
+            ->assertSee('chooseWorkshop')
+            ->assertSee('chooseRating')
+            ->assertSee('kioskSurvey')
+            ->assertDontSee('Selecteer nu de workshop.')
+            ->assertSee('Deze beoordeling hoort niet bij de gekozen workshop. Kies een andere beoordeling.')
+            ->assertSee('aria-label="Beoordeling"', false)
+            ->assertDontSee('Selecteer eerst een workshop.');
+
+        $html = $page->getContent();
+        $this->assertMatchesRegularExpression('/<button\b[^>]*type="button"/s', $html);
+        $this->assertDoesNotMatchRegularExpression('/<button\b[^>]*type="submit"/s', $html);
+        $this->assertStringContainsString('\u0022id\u0022:'.$techniekRating->id, $html);
+        $this->assertStringContainsString('\u0022id\u0022:'.$mediaRating->id, $html);
+        $this->assertStringContainsString('\u0022sent\u0022:false', $html);
+
+        $this->post(route('kiosk.response.store'), [
+            'workshop_option_id' => $techniek->id,
+            'answer_option_id' => $techniekRating->id,
+        ])->assertRedirect(route('kiosk.survey'))
+            ->assertSessionHas('response_saved', true);
+
+        $this->post(route('kiosk.response.store'), [
+            'workshop_option_id' => $media->id,
+            'answer_option_id' => $mediaRating->id,
+        ])->assertRedirect(route('kiosk.survey'))
+            ->assertSessionHas('response_saved', true);
+
+        $this->assertDatabaseHas('responses', [
+            'ipad_instance_id' => $instance->id,
+            'workshop_option_id' => $techniek->id,
+            'answer_option_id' => $techniekRating->id,
+            'answer_text' => 'Tevreden',
+        ]);
+        $this->assertDatabaseHas('responses', [
+            'ipad_instance_id' => $instance->id,
+            'workshop_option_id' => $media->id,
+            'answer_option_id' => $mediaRating->id,
+            'answer_text' => 'Tevreden',
+        ]);
     }
 
     public function test_admin_screens_and_kiosk_screens_render(): void

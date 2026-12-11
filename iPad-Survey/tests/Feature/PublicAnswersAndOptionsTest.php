@@ -144,12 +144,21 @@ class PublicAnswersAndOptionsTest extends TestCase
         $mediaAnswer = $media->answerOptions()->create(['value' => 1, 'text' => 'Slecht', 'sort_order' => 1]);
 
         $this->post(route('kiosk.pair.store'), ['pairing_code' => $instance->pairing_code]);
-        $this->post(route('kiosk.response.store'), [
-            'workshop_option_id' => $techniek->id,
-            'answer_option_id' => $mediaAnswer->id,
-        ])->assertSessionHasErrors('answer_option_id');
+        $page = $this->from(route('kiosk.survey'))
+            ->followingRedirects()
+            ->post(route('kiosk.response.store'), [
+                'workshop_option_id' => $techniek->id,
+                'answer_option_id' => $mediaAnswer->id,
+            ]);
 
+        $page->assertOk()
+            ->assertSee('De gekozen optie is niet geldig. Probeer het opnieuw.');
         $this->assertDatabaseCount('responses', 0);
+
+        $html = $page->getContent();
+        $this->assertStringContainsString('\u0022workshopId\u0022:\u0022'.$techniek->id.'\u0022', $html);
+        $this->assertStringContainsString('\u0022ratingText\u0022:\u0022Slecht\u0022', $html);
+        $this->assertMatchesRegularExpression('/value="'.$techniek->id.'"[^>]*\schecked(?=[\s>])/s', $html);
     }
 
     public function test_pairing_code_lookup_is_rate_limited(): void
