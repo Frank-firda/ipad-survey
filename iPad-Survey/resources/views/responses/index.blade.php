@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-admin-topbar :crumbs="[
-        ['label' => 'Dashboard', 'href' => route('dashboard')],
+        ['label' => 'Dashboard', 'href' => route('ipad-instances.index')],
         ['label' => 'Antwoorden'],
     ]" />
 
@@ -31,6 +31,20 @@
                 <a href="{{ route('responses.index') }}" class="btn-secondary">Wissen</a>
             </div>
         </form>
+
+        @if ($distributions)
+            <section class="mb-5">
+                <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
+                    <h2 class="font-serif text-[28px] leading-[34px] text-firda-ink">Antwoorden per workshop</h2>
+                    <p class="text-[13px] font-semibold text-firda-primary">{{ $instances->firstWhere('id', (int) ($filters['instance'] ?? 0))?->name }}</p>
+                </div>
+                <div class="grid gap-3 {{ count($distributions) > 1 ? 'xl:grid-cols-2' : '' }}">
+                    @foreach ($distributions as $group)
+                        <x-answer-distribution-card :group="$group" />
+                    @endforeach
+                </div>
+            </section>
+        @endif
 
         <section class="panel">
             <div class="hidden grid-cols-[1.2fr_1.2fr_1fr_1fr] gap-4 bg-firda-line px-5 py-3.5 text-[12px] font-semibold text-firda-muted sm:grid">

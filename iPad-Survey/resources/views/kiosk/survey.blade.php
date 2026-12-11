@@ -15,27 +15,20 @@
     x-init="if (sent) setTimeout(() => sent = false, 1800)"
 >
     @php
-        $sentiment = [
-            'zeer ontevreden' => 0, 'very bad' => 0, 'zeer slecht' => 0, 'not helpful' => 0,
-            'ontevreden' => 1, 'unsatisfied' => 1, 'slecht' => 1, 'bad' => 1,
-            'neutraal' => 2, 'neutral' => 2, 'average' => 2,
-            'tevreden' => 3, 'satisfied' => 3, 'goed' => 3, 'good' => 3, 'helpful' => 3,
-            'zeer tevreden' => 4, 'zeer goed' => 4, 'very good' => 4, 'excellent' => 4, 'very helpful' => 4,
+        $answerColors = [
+            'zeer ontevreden' => '#e68080',
+            'ontevreden' => '#f2ad72',
+            'tevreden' => '#f5d977',
+            'zeer tevreden' => '#85c69a',
         ];
-        $answers = $instance->answerOptions;
-        $known = $answers->every(fn ($option) => array_key_exists(mb_strtolower($option->text), $sentiment));
-        if ($known && $answers->isNotEmpty()) {
-            $answers = $answers->sortBy(fn ($option) => $sentiment[mb_strtolower($option->text)])->values();
-        }
-        $answerCount = max($answers->count(), 1);
-        $palette = ['#e68080', '#f2ad72', '#f5d977', '#85c69a'];
+        $fallbackColors = ['#e68080', '#f2ad72', '#f5d977', '#85c69a'];
         $workshopCount = $instance->workshopOptions->count();
     @endphp
 
     <form method="POST" action="{{ route('kiosk.response.store') }}" class="flex h-dvh flex-col" @submit="if (@js($workshopCount > 0) && !selected) { $event.preventDefault(); missing = true }">
         @csrf
-        <header class="flex min-h-16 shrink-0 items-center justify-center border-b border-[#dcdcdc] bg-white px-6 py-3 sm:px-16">
-            <h1 class="text-center text-[28px] font-semibold leading-tight tracking-[-1px] sm:text-[38px]">
+        <header class="flex h-16 shrink-0 items-center justify-center border-b border-[#dcdcdc] bg-white px-6 sm:px-16">
+            <h1 class="text-center text-[28px] font-semibold leading-none tracking-[-1px] text-[#242424] sm:text-[38px]">
                 {{ $instance->question_text ?: 'Aan welke workshop heb je mee gedaan?' }}
             </h1>
         </header>
@@ -52,7 +45,7 @@
             <fieldset class="grid min-h-0 flex-1" style="grid-template-columns: repeat({{ $workshopCount }}, minmax(0, 1fr));">
                 <legend class="sr-only">Workshop</legend>
                 @foreach ($instance->workshopOptions as $workshop)
-                    <label class="flex cursor-pointer flex-col items-center justify-center gap-3 border-b border-[#b8b8b8] px-3 py-4 text-center text-[18px] {{ $loop->first ? '' : 'border-l' }}" :class="selected === '{{ $workshop->id }}' ? 'bg-[#e8e8e8] font-semibold' : 'bg-white font-normal'">
+                    <label class="flex cursor-pointer flex-col items-center justify-center gap-3 border-b border-[#b8b8b8] px-3 py-4 text-center text-[18px] leading-normal text-[#242424] {{ $loop->first ? '' : 'border-l' }}" :class="selected === '{{ $workshop->id }}' ? 'bg-[#e8e8e8] font-semibold' : 'bg-white font-normal'">
                         <input type="radio" name="workshop_option_id" value="{{ $workshop->id }}" class="sr-only" @checked((string) old('workshop_option_id') === (string) $workshop->id) @change="selected = $event.target.value; missing = false">
                         <span>{{ $workshop->text }}</span>
                         <span class="grid size-[22px] place-items-center rounded-full border-[1.5px] border-[#b8b8b8]" aria-hidden="true">
@@ -63,20 +56,31 @@
             </fieldset>
         @endif
 
-        <div class="flex min-h-0 flex-1">
-            @foreach ($answers as $option)
-                @php
-                    $colorIndex = (int) round($loop->index * (count($palette) - 1) / max($answerCount - 1, 1));
-                @endphp
-                <button
-                    type="submit"
-                    name="answer_option_id"
-                    value="{{ $option->id }}"
-                    class="flex flex-1 items-center justify-center px-4 text-center text-[22px] font-semibold leading-none text-[#242424] sm:text-[24px] {{ $loop->first ? '' : 'border-l border-[#b8b8b8]' }}"
-                    style="background-color: {{ $palette[$colorIndex] }}"
-                >{{ $option->text }}</button>
-            @endforeach
-        </div>
+        @foreach ($instance->workshopOptions as $workshop)
+            @php
+                $workshopAnswers = $workshop->answerOptions->values();
+                $workshopAnswerCount = max($workshopAnswers->count(), 1);
+            @endphp
+            <div
+                class="flex min-h-0 flex-1"
+                @if (! $loop->first) x-cloak @endif
+                x-show="selected ? selected === '{{ $workshop->id }}' : {{ $loop->first ? 'true' : 'false' }}"
+            >
+                @foreach ($workshopAnswers as $option)
+                    @php
+                        $labelKey = mb_strtolower($option->text);
+                        $color = $answerColors[$labelKey] ?? $fallbackColors[(int) round($loop->index * (count($fallbackColors) - 1) / max($workshopAnswerCount - 1, 1))];
+                    @endphp
+                    <button
+                        type="submit"
+                        name="answer_option_id"
+                        value="{{ $option->id }}"
+                        class="flex flex-1 items-center justify-center px-4 text-center text-[22px] font-semibold leading-none text-[#242424] sm:text-[24px] {{ $loop->first ? '' : 'border-l border-[#b8b8b8]' }}"
+                        style="background-color: {{ $color }}"
+                    >{{ $option->text }}</button>
+                @endforeach
+            </div>
+        @endforeach
     </form>
 
     <div
@@ -84,12 +88,9 @@
         x-show="sent"
         role="status"
         aria-live="polite"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-[#00000066]"
     >
-        <svg class="h-52 w-52 text-[#43c463]" viewBox="0 0 120 120" fill="none" aria-hidden="true">
-            <circle cx="60" cy="60" r="46" stroke="currentColor" stroke-width="8"/>
-            <path d="M36 62.5 52 78 86 42" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <img src="{{ asset('images/survey/checkmark.png') }}" alt="" class="h-[228px] w-auto max-w-[80vw] object-contain">
         <span class="sr-only">Je antwoord is opgeslagen.</span>
     </div>
 </body>

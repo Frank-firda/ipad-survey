@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-admin-topbar :crumbs="[
-        ['label' => 'Dashboard', 'href' => route('dashboard')],
+        ['label' => 'Dashboard', 'href' => route('ipad-instances.index')],
         ['label' => 'Instellingen'],
     ]" />
 

@@ -2,7 +2,7 @@
 
 namespace Database\Factories;
 
-use App\Models\IpadInstance;
+use App\Models\WorkshopOption;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class AnswerOptionFactory extends Factory
@@ -10,7 +10,7 @@ class AnswerOptionFactory extends Factory
     public function definition(): array
     {
         return [
-            'ipad_instance_id' => IpadInstance::factory(),
+            'workshop_option_id' => WorkshopOption::factory(),
             'value' => fake()->numberBetween(1, 5),
             'text' => fake()->randomElement([
                 'Very good',

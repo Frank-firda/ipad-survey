@@ -11,21 +11,21 @@ class ResponseSeeder extends Seeder
     public function run(): void
     {
         $ipads = IpadInstance::with([
-            'answerOptions',
-            'workshopOptions',
+            'workshopOptions.answerOptions',
         ])->get();
 
         foreach ($ipads as $ipad) {
-            if (
-                $ipad->answerOptions->isEmpty() ||
-                $ipad->workshopOptions->isEmpty()
-            ) {
+            $workshops = $ipad->workshopOptions->filter(
+                fn ($workshop) => $workshop->answerOptions->isNotEmpty(),
+            );
+
+            if ($workshops->isEmpty()) {
                 continue;
             }
 
             for ($i = 0; $i < 5; $i++) {
-                $answerOption = $ipad->answerOptions->random();
-                $workshopOption = $ipad->workshopOptions->random();
+                $workshopOption = $workshops->random();
+                $answerOption = $workshopOption->answerOptions->random();
 
                 $response = Response::factory()->make([
                     'ipad_instance_id' => $ipad->id,

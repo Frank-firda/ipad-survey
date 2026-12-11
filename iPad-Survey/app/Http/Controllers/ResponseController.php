@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\IpadInstance;
 use App\Models\Response;
+use App\Support\ResponseDistribution;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,14 +17,23 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ResponseController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, ResponseDistribution $distribution): View
     {
         $filters = $this->validatedFilters($request);
 
         $responses = $this->filteredResponses($filters)->paginate(20)->withQueryString();
         $instances = IpadInstance::query()->orderBy('name')->get(['id', 'name']);
+        $distributions = null;
 
-        return view('responses.index', compact('responses', 'instances', 'filters'));
+        if (! empty($filters['instance'])) {
+            $distributions = $distribution->forInstance(
+                (int) $filters['instance'],
+                $filters['from'] ?? null,
+                $filters['to'] ?? null,
+            );
+        }
+
+        return view('responses.index', compact('responses', 'instances', 'filters', 'distributions'));
     }
 
     public function export(Request $request): StreamedResponse
@@ -52,18 +62,60 @@ class ResponseController extends Controller
         ]);
     }
 
+    public function publicForm(): View
+    {
+        return view('public.answers-code');
+    }
+
+    public function publicLookup(Request $request): RedirectResponse
+    {
+        $instance = $this->instanceFromCode($request);
+
+        if (! $instance) {
+            return back()
+                ->withInput()
+                ->withErrors(['pairing_code' => 'Deze koppelcode is niet geldig. Controleer de code en probeer het opnieuw.']);
+        }
+
+        $request->session()->put('public_answers_instance_id', $instance->id);
+
+        return redirect()->route('public.answers.show');
+    }
+
+    public function publicShow(Request $request, ResponseDistribution $distribution): View|RedirectResponse
+    {
+        $instanceId = $request->session()->get('public_answers_instance_id');
+        $instance = $instanceId
+            ? IpadInstance::with('workshopOptions')->find($instanceId)
+            : null;
+
+        if (! $instance || ! $instance->is_active) {
+            $request->session()->forget('public_answers_instance_id');
+
+            return redirect()->route('public.answers');
+        }
+
+        $responses = Response::query()
+            ->with(['workshopOption', 'answerOption'])
+            ->where('ipad_instance_id', $instance->id)
+            ->latest('created_at')
+            ->paginate(20);
+
+        $distributions = $distribution->forInstance($instance->id);
+
+        return view('public.answers', compact('instance', 'responses', 'distributions'));
+    }
+
+    public function publicClear(Request $request): RedirectResponse
+    {
+        $request->session()->forget('public_answers_instance_id');
+
+        return redirect()->route('public.answers');
+    }
+
     public function pair(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'pairing_code' => ['required', 'string', 'max:20'],
-        ], [
-            'pairing_code.required' => 'Vul de koppelcode in.',
-        ]);
-
-        $instance = IpadInstance::query()
-            ->where('is_active', true)
-            ->where('pairing_code', Str::upper(trim($data['pairing_code'])))
-            ->first();
+        $instance = $this->instanceFromCode($request);
 
         if (! $instance) {
             return back()
@@ -80,13 +132,13 @@ class ResponseController extends Controller
     {
         $instanceId = $request->session()->get('kiosk_instance_id');
         $instance = $instanceId
-            ? IpadInstance::with(['workshopOptions', 'answerOptions' => fn ($query) => $query->orderBy('sort_order')])->find($instanceId)
+            ? IpadInstance::with(['workshopOptions.answerOptions'])->find($instanceId)
             : null;
 
         if (! $instance || ! $instance->is_active) {
             $request->session()->forget('kiosk_instance_id');
 
-            return redirect()->route('kiosk.pair');
+            return redirect()->route('home');
         }
 
         return view('kiosk.survey', compact('instance'));
@@ -100,7 +152,7 @@ class ResponseController extends Controller
         if (! $instance || ! $instance->is_active) {
             $request->session()->forget('kiosk_instance_id');
 
-            return redirect()->route('kiosk.pair');
+            return redirect()->route('home');
         }
 
         $workshopRule = $instance->workshopOptions()->exists() ? 'required' : 'nullable';
@@ -114,9 +166,11 @@ class ResponseController extends Controller
             'workshop_option_id.exists' => 'Deze workshop is niet geldig. Probeer het opnieuw.',
         ]);
 
-        $answerOption = $instance->answerOptions()->find($data['answer_option_id']);
         $workshopOption = isset($data['workshop_option_id'])
             ? $instance->workshopOptions()->find($data['workshop_option_id'])
+            : null;
+        $answerOption = $workshopOption
+            ? $workshopOption->answerOptions()->find($data['answer_option_id'])
             : null;
 
         if (! $answerOption || (isset($data['workshop_option_id']) && ! $workshopOption)) {
@@ -145,6 +199,20 @@ class ResponseController extends Controller
         }
 
         return redirect()->route('kiosk.survey')->with('response_saved', true);
+    }
+
+    private function instanceFromCode(Request $request): ?IpadInstance
+    {
+        $data = $request->validate([
+            'pairing_code' => ['required', 'string', 'max:20'],
+        ], [
+            'pairing_code.required' => 'Vul de koppelcode in.',
+        ]);
+
+        return IpadInstance::query()
+            ->where('is_active', true)
+            ->where('pairing_code', Str::upper(trim($data['pairing_code'])))
+            ->first();
     }
 
     private function filteredResponses(array $filters)

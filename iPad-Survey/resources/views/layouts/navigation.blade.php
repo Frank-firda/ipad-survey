@@ -1,7 +1,6 @@
 @php
     $links = [
-        ['route' => 'dashboard', 'match' => 'dashboard', 'label' => 'Dashboard', 'icon' => 'grid'],
-        ['route' => 'ipad-instances.index', 'match' => 'ipad-instances.*', 'label' => 'iPad-instanties', 'icon' => 'tablet'],
+        ['route' => 'ipad-instances.index', 'match' => 'ipad-instances.*', 'label' => 'Dashboard', 'icon' => 'grid'],
         ['route' => 'responses.index', 'match' => 'responses.index', 'label' => 'Antwoorden', 'icon' => 'chat'],
         ['route' => 'responses.export', 'match' => 'responses.export', 'label' => 'Exporteren', 'icon' => 'download'],
         ['route' => 'profile.edit', 'match' => 'profile.*', 'label' => 'Instellingen', 'icon' => 'gear'],
@@ -9,7 +8,7 @@
 @endphp
 
 <div class="sticky top-0 z-40 flex items-center justify-between border-b border-firda-line bg-white px-4 py-3 md:hidden">
-    <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
+    <a href="{{ route('ipad-instances.index') }}" class="flex items-center gap-2">
         <x-firda-mark />
         <span class="leading-tight">
             <span class="block text-[15px] font-semibold leading-5 text-firda-ink">iPad Survey</span>
@@ -33,7 +32,7 @@
 <nav class="fixed inset-y-0 left-0 z-40 hidden w-[72px] bg-firda-sidebar px-2 pb-5 pt-[26px] text-firda-nav md:flex lg:w-[232px] lg:px-4" aria-label="Hoofdnavigatie">
     <div class="flex h-full w-full flex-col">
         <div class="flex flex-col gap-[30px]">
-            <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5 pl-1 text-white lg:pl-[9px]">
+            <a href="{{ route('ipad-instances.index') }}" class="flex items-center gap-2.5 pl-1 text-white lg:pl-[9px]">
                 <span class="inline-flex h-9 w-9 overflow-hidden lg:w-[76px]"><x-firda-mark /></span>
                 <span class="hidden leading-tight lg:block">
                     <span class="block text-[15px] font-semibold leading-5">iPad Survey</span>

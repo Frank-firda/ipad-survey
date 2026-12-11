@@ -7,16 +7,24 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return view('welcome');
-});
+})->name('home');
 
-Route::get('/dashboard', fn () => view('dashboard'))
+Route::post('/pair', [ResponseController::class, 'pair'])
+    ->middleware('throttle:10,1')
+    ->name('kiosk.pair.store');
+Route::get('/survey', [ResponseController::class, 'survey'])->name('kiosk.survey');
+Route::post('/survey/response', [ResponseController::class, 'store'])->name('kiosk.response.store');
+
+Route::get('/bekijk-antwoorden', [ResponseController::class, 'publicForm'])->name('public.answers');
+Route::post('/bekijk-antwoorden', [ResponseController::class, 'publicLookup'])
+    ->middleware('throttle:10,1')
+    ->name('public.answers.lookup');
+Route::get('/bekijk-antwoorden/resultaten', [ResponseController::class, 'publicShow'])->name('public.answers.show');
+Route::post('/bekijk-antwoorden/wissen', [ResponseController::class, 'publicClear'])->name('public.answers.clear');
+
+Route::get('/dashboard', fn () => redirect()->route('ipad-instances.index'))
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
-
-Route::get('/kiosk', fn () => view('kiosk.pair'))->name('kiosk.pair');
-Route::post('/kiosk/pair', [ResponseController::class, 'pair'])->name('kiosk.pair.store');
-Route::get('/kiosk/survey', [ResponseController::class, 'survey'])->name('kiosk.survey');
-Route::post('/kiosk/response', [ResponseController::class, 'store'])->name('kiosk.response.store');
 
 Route::middleware('auth')->group(function () {
     Route::get('/ipad-instances/create', [IpadInstanceController::class, 'create'])->name('ipad-instances.create');

@@ -37,17 +37,19 @@ class AnswerOptionSeeder extends Seeder
             $ipad = IpadInstance::where('name', $ipadName)
                 ->firstOrFail();
 
-            foreach ($answers as $index => $answer) {
-                AnswerOption::updateOrCreate(
-                    [
-                        'ipad_instance_id' => $ipad->id,
-                        'sort_order' => $index + 1,
-                    ],
-                    [
-                        'value' => $index + 1,
-                        'text' => $answer,
-                    ]
-                );
+            foreach ($ipad->workshopOptions as $workshop) {
+                foreach ($answers as $index => $answer) {
+                    AnswerOption::updateOrCreate(
+                        [
+                            'workshop_option_id' => $workshop->id,
+                            'sort_order' => $index + 1,
+                        ],
+                        [
+                            'value' => $index + 1,
+                            'text' => $answer,
+                        ]
+                    );
+                }
             }
         }
     }

@@ -4,10 +4,43 @@
         $formAction = $isEditing ? route('ipad-instances.update', $ipadInstance) : route('ipad-instances.store');
         $previewCode = 'FIR-82K9-PQ4M';
     @endphp
-    <div x-data="{ search: '', selected: @js($selectedWorkshops), confirm: false, previewVisible: @js($isEditing || filled(old('name')) || count($selectedWorkshops) > 0) }">
+    <div
+        x-data="{
+            search: '',
+            selected: @js($selectedWorkshops),
+            options: @js($answerOptionState),
+            defaults: ['Zeer ontevreden', 'Ontevreden', 'Tevreden', 'Zeer tevreden'],
+            confirm: false,
+            previewVisible: @js($isEditing || filled(old('name')) || count($selectedWorkshops) > 0),
+            init() {
+                this.$watch('selected', (value) => {
+                    value.forEach((workshop) => this.ensure(workshop));
+                });
+            },
+            ensure(workshop) {
+                if (!this.options[workshop]) {
+                    this.options[workshop] = this.defaults.map((text) => ({ id: null, text, key: Math.random().toString(36).slice(2) }));
+                }
+            },
+            addOption(workshop) {
+                this.ensure(workshop);
+                this.options[workshop].push({ id: null, text: '', key: Math.random().toString(36).slice(2) });
+            },
+            removeOption(workshop, index) {
+                if (this.options[workshop].length <= 2) return;
+                this.options[workshop].splice(index, 1);
+            },
+            moveOption(workshop, index, direction) {
+                const next = index + direction;
+                const list = this.options[workshop];
+                if (next < 0 || next >= list.length) return;
+                const [item] = list.splice(index, 1);
+                list.splice(next, 0, item);
+            },
+        }"
+    >
         <x-admin-topbar :crumbs="[
-            ['label' => 'Dashboard', 'href' => route('dashboard')],
-            ['label' => 'iPad-instanties', 'href' => route('ipad-instances.index')],
+            ['label' => 'Dashboard', 'href' => route('ipad-instances.index')],
             ['label' => $isEditing ? 'Instantie aanpassen' : 'Nieuwe instantie'],
         ]" />
 
@@ -95,6 +128,49 @@
                     @error('workshops.*') <p class="mt-2 text-[13px] font-medium text-firda-danger">{{ $message }}</p> @enderror
                 </section>
 
+                <section class="border-t border-firda-line px-[23px] py-[17px]" x-show="selected.length > 0" x-cloak>
+                    <div class="mb-4 flex items-start gap-3">
+                        <span class="grid h-[34px] w-[34px] shrink-0 place-items-center bg-firda-mist text-firda-primary" aria-hidden="true">
+                            <svg class="h-[17px] w-[17px]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M7 8h10M7 12h6M7 16h8"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M5 5h14v14H5z"/></svg>
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <h2 class="text-[16px] font-semibold leading-[22px] text-firda-ink">Antwoordopties</h2>
+                            <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Stel per gekoppelde workshop in welke antwoorden bezoekers kunnen kiezen.</p>
+                        </div>
+                        <span class="text-[11px] font-semibold text-firda-muted">03</span>
+                    </div>
+                    @error('answer_options') <p class="mb-3 text-[13px] font-medium text-firda-danger">{{ $message }}</p> @enderror
+                    <div class="flex flex-col gap-6">
+                        <template x-for="workshop in selected" :key="workshop">
+                            <div>
+                                <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                    <p class="text-[13px] font-semibold leading-[19px] text-firda-ink" x-text="workshop"></p>
+                                    <button type="button" class="btn-secondary" @click="addOption(workshop)">+ Optie toevoegen</button>
+                                </div>
+                                <div class="grid gap-2 lg:grid-cols-2">
+                                    <template x-for="(option, index) in options[workshop]" :key="option.key">
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="grid h-[34px] w-[23px] shrink-0 place-items-center bg-firda-mist text-[12px] font-semibold text-firda-primary" x-text="index + 1"></span>
+                                            <input type="hidden" :name="`answer_options[${workshop}][${index}][id]`" :value="option.id ?? ''">
+                                            <input type="text" maxlength="255" required :name="`answer_options[${workshop}][${index}][text]`" x-model="option.text" class="h-[34px] min-w-0 flex-1 px-3" :aria-label="`Antwoordoptie ${index + 1} voor ${workshop}`">
+                                            <button type="button" class="grid h-[34px] w-[30px] place-items-center border border-firda-line bg-firda-mist text-firda-primary disabled:opacity-40" @click="moveOption(workshop, index, -1)" :disabled="index === 0" :aria-label="`Verplaats optie ${index + 1} omhoog`">
+                                                <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 12V4m0 0L4.5 7.5M8 4l3.5 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                            </button>
+                                            <button type="button" class="grid h-[34px] w-[30px] place-items-center border border-firda-stroke bg-white text-firda-primary disabled:opacity-40" @click="moveOption(workshop, index, 1)" :disabled="index === options[workshop].length - 1" :aria-label="`Verplaats optie ${index + 1} omlaag`">
+                                                <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 4v8m0 0 3.5-3.5M8 12 4.5 8.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                            </button>
+                                            <button type="button" class="grid h-[34px] w-[30px] place-items-center border border-firda-stroke bg-white text-firda-danger disabled:opacity-40" @click="removeOption(workshop, index)" :disabled="options[workshop].length <= 2" :aria-label="`Verwijder optie ${index + 1}`">
+                                                <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 4.5h9M6 4.5V3.2h4v1.3M4.5 4.5l.6 8.2h5.8l.6-8.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                            </button>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                    <p class="mt-3 text-[12px] leading-4 text-firda-muted">Bezoekers zien de opties in de genummerde volgorde, alleen voor de workshop die ze kiezen.</p>
+                </section>
+
                 <section class="border-t border-firda-line px-[23px] py-[17px]">
                     <div class="mb-4 flex items-start gap-3">
                         <span class="grid h-[34px] w-[34px] shrink-0 place-items-center bg-firda-mist text-firda-primary" aria-hidden="true">
@@ -104,7 +180,7 @@
                             <h2 class="text-[16px] font-semibold leading-[22px] text-firda-ink">iPad-koppeling</h2>
                             <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Elke iPad-instantie krijgt een unieke koppelcode waarmee een iPad verbonden kan worden.</p>
                         </div>
-                        <span class="text-[11px] font-semibold text-firda-muted">03</span>
+                        <span class="text-[11px] font-semibold text-firda-muted">04</span>
                     </div>
                     <div class="flex flex-wrap items-center justify-between gap-3.5 border-l-4 border-[#95cdea] bg-firda-sky px-[13px] py-2.5" x-show="!previewVisible && {{ $isEditing ? 'false' : 'true' }}">
                         <div>

@@ -23,6 +23,11 @@ class WorkshopOption extends Model
         return $this->belongsTo(IpadInstance::class);
     }
 
+    public function answerOptions(): HasMany
+    {
+        return $this->hasMany(AnswerOption::class)->orderBy('sort_order');
+    }
+
     public function responses(): HasMany
     {
         return $this->hasMany(Response::class);

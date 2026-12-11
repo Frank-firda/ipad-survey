@@ -24,8 +24,8 @@ class DatabaseSeeder extends Seeder
         $this->call([
             DepartmentSeeder::class,
             IpadInstanceSeeder::class,
-            AnswerOptionSeeder::class,
             WorkshopOptionSeeder::class,
+            AnswerOptionSeeder::class,
             ResponseSeeder::class,
         ]);
     }

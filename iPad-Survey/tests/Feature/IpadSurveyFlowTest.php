@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\AnswerOption;
 use App\Models\IpadInstance;
 use App\Models\User;
 use App\Models\WorkshopOption;
@@ -23,7 +22,7 @@ class IpadSurveyFlowTest extends TestCase
             ])
             ->assertRedirect(route('ipad-instances.create'));
 
-        $instance = IpadInstance::with(['workshopOptions', 'answerOptions'])->firstOrFail();
+        $instance = IpadInstance::with(['workshopOptions.answerOptions'])->firstOrFail();
         $this->get(route('ipad-instances.create'))
             ->assertOk()
             ->assertSee($instance->pairing_code);
@@ -32,11 +31,14 @@ class IpadSurveyFlowTest extends TestCase
         $this->assertSame('Open dag', $instance->description);
         $this->assertMatchesRegularExpression('/^FIR-[A-Z0-9]{4}-[A-Z0-9]{4}$/', $instance->pairing_code);
         $this->assertCount(2, $instance->workshopOptions);
-        $this->assertCount(4, $instance->answerOptions);
-        $this->assertSame(
-            ['Zeer ontevreden', 'Ontevreden', 'Tevreden', 'Zeer tevreden'],
-            $instance->answerOptions->sortBy('sort_order')->pluck('text')->all(),
-        );
+        $this->assertCount(8, $instance->answerOptions);
+
+        foreach ($instance->workshopOptions as $workshop) {
+            $this->assertSame(
+                ['Zeer ontevreden', 'Ontevreden', 'Tevreden', 'Zeer tevreden'],
+                $workshop->answerOptions->pluck('text')->all(),
+            );
+        }
     }
 
     public function test_instance_creation_requires_a_name_and_at_least_one_workshop(): void
@@ -62,8 +64,7 @@ class IpadSurveyFlowTest extends TestCase
             'ipad_instance_id' => $instance->id,
             'text' => 'Workshop Techniek',
         ]);
-        $answer = AnswerOption::create([
-            'ipad_instance_id' => $instance->id,
+        $answer = $workshop->answerOptions()->create([
             'value' => 5,
             'text' => 'Zeer goed',
             'sort_order' => 5,
@@ -92,8 +93,8 @@ class IpadSurveyFlowTest extends TestCase
             'question_text' => 'Hoe heb je dit ervaren?',
             'pairing_code' => 'FIR-82K9-PQ4M',
         ]);
-        $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
-        $instance->answerOptions()->create([
+        $workshop = $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
+        $workshop->answerOptions()->create([
             'value' => 5,
             'text' => 'Zeer goed',
             'sort_order' => 5,
@@ -107,7 +108,8 @@ class IpadSurveyFlowTest extends TestCase
         $this->get(route('ipad-instances.show', $instance))->assertOk();
         $this->get(route('ipad-instances.edit', $instance))->assertOk();
         $this->get(route('responses.index'))->assertOk();
-        $this->get(route('kiosk.pair'))->assertOk();
+        $this->get(route('home'))->assertOk()->assertSee('Bekijk antwoorden')->assertSee('Beheer iPads');
+        $this->get('/kiosk')->assertNotFound();
         $this->post(route('kiosk.pair.store'), ['pairing_code' => $instance->pairing_code])
             ->assertRedirect(route('kiosk.survey'));
         $this->get(route('kiosk.survey'))->assertOk()->assertSee('Hoe heb je dit ervaren?');
@@ -120,7 +122,8 @@ class IpadSurveyFlowTest extends TestCase
             'question_text' => 'Hoe heb je dit ervaren?',
             'pairing_code' => 'FIR-82K9-PQ4M',
         ]);
-        $answer = $instance->answerOptions()->create([
+        $workshop = $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
+        $answer = $workshop->answerOptions()->create([
             'value' => 5,
             'text' => 'Zeer goed',
             'sort_order' => 5,
