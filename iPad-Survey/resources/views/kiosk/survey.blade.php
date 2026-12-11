@@ -28,7 +28,6 @@
                 ?? $fallbackColors[(int) round($index * (count($fallbackColors) - 1) / max($count - 1, 1))];
         };
         $kioskPrompts = [
-            'hint' => ['role' => 'status', 'class' => 'bg-[#e7eef8] text-[#1d3f73]', 'text' => 'Selecteer nu de workshop.'],
             'mismatch' => ['role' => 'alert', 'class' => 'bg-[#fff2bf] text-[#a12c28]', 'text' => 'Deze beoordeling hoort niet bij de gekozen workshop. Kies een andere beoordeling.'],
             'need-workshop' => ['role' => 'alert', 'class' => 'bg-[#fff2bf] text-[#a12c28]', 'text' => 'Selecteer een workshop.'],
             'need-rating' => ['role' => 'alert', 'class' => 'bg-[#fff2bf] text-[#a12c28]', 'text' => 'Selecteer een beoordeling.'],

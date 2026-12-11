@@ -32,7 +32,7 @@ export function applyChoice(current, choice, answers) {
             ratingText,
             answerId: '',
             submit: false,
-            message: !workshopId && ratingKey(ratingText) !== '' ? 'hint' : '',
+            message: '',
         };
     }
 

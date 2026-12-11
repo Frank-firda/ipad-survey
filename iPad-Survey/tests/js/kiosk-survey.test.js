@@ -57,7 +57,7 @@ test('a rating chosen before the workshop submits that workshop’s matching ans
 
     assert.equal(component.workshopId, '');
     assert.equal(component.ratingText, 'Tevreden');
-    assert.equal(component.message, 'hint');
+    assert.equal(component.message, '');
     assert.equal(component.isRatingSelected('tevreden'), true);
     assert.equal(component.isRatingSelected('Slecht'), false);
     assert.deepEqual(submitted, []);
