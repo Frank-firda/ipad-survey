@@ -3,42 +3,44 @@
         $isEditing = (bool) $ipadInstance;
         $formAction = $isEditing ? route('ipad-instances.update', $ipadInstance) : route('ipad-instances.store');
         $previewCode = 'FIR-82K9-PQ4M';
-    @endphp
-    <div
-        x-data="{
-            search: '',
-            selected: @js($selectedWorkshops),
-            options: @js($answerOptionState),
-            defaults: ['Zeer ontevreden', 'Ontevreden', 'Tevreden', 'Zeer tevreden'],
-            confirm: false,
-            previewVisible: @js($isEditing || filled(old('name')) || count($selectedWorkshops) > 0),
-            init() {
-                this.$watch('selected', (value) => {
-                    value.forEach((workshop) => this.ensure(workshop));
-                });
-            },
-            ensure(workshop) {
-                if (!this.options[workshop]) {
-                    this.options[workshop] = this.defaults.map((text) => ({ id: null, text, key: Math.random().toString(36).slice(2) }));
+        $defaultQuestion = \App\Models\IpadInstance::DEFAULT_PROMPT;
+        // Keep in sync with IpadInstanceController::WORKSHOPS and resources/js/instance-form.js.
+        $presetWorkshops = [
+            'Workshop Software Development',
+            'Workshop Media & Design',
+            'Workshop Techniek',
+            'Workshop Zorg & Welzijn',
+            'Workshop Ondernemen',
+        ];
+        $questionText = old('question_text', $ipadInstance?->question_text ?? $defaultQuestion);
+        $headerText = old('header_text', $ipadInstance?->header_text);
+        $collectErrors = function (string ...$keys) use ($errors): array {
+            $messages = [];
+
+            foreach ($keys as $key) {
+                foreach ($errors->get($key) as $value) {
+                    foreach ((array) $value as $message) {
+                        if (is_string($message) && $message !== '') {
+                            $messages[$message] = $message;
+                        }
+                    }
                 }
-            },
-            addOption(workshop) {
-                this.ensure(workshop);
-                this.options[workshop].push({ id: null, text: '', key: Math.random().toString(36).slice(2) });
-            },
-            removeOption(workshop, index) {
-                if (this.options[workshop].length <= 2) return;
-                this.options[workshop].splice(index, 1);
-            },
-            moveOption(workshop, index, direction) {
-                const next = index + direction;
-                const list = this.options[workshop];
-                if (next < 0 || next >= list.length) return;
-                const [item] = list.splice(index, 1);
-                list.splice(next, 0, item);
-            },
-        }"
-    >
+            }
+
+            return array_values($messages);
+        };
+        $workshopMessages = $collectErrors('workshops', 'workshops.*');
+        $answerMessages = $collectErrors('answer_options', 'answer_options.*');
+        $formConfig = [
+            'presets' => $presetWorkshops,
+            'selected' => $selectedWorkshops,
+            'workshops' => $workshops,
+            'options' => $answerOptionState,
+            'previewVisible' => $isEditing || filled(old('name')) || count($selectedWorkshops) > 0,
+            'fieldErrors' => $errors->getMessages(),
+        ];
+    @endphp
+    <div x-data="instanceForm(@js($formConfig))">
         <x-admin-topbar :crumbs="[
             ['label' => 'Dashboard', 'href' => route('ipad-instances.index')],
             ['label' => $isEditing ? 'Instantie aanpassen' : 'Nieuwe instantie'],
@@ -47,7 +49,9 @@
         <main class="px-4 pb-8 pt-[30px] sm:px-6 lg:px-[68px]">
             <x-page-heading
                 :title="$isEditing ? 'iPad-instantie aanpassen' : 'Nieuwe iPad-instantie aanmaken'"
-                description="Configureer een nieuwe iPad-kiosk en koppel deze aan één of meerdere workshops."
+                :description="$isEditing
+                    ? 'Werk de gegevens, workshops en antwoordopties van deze iPad-kiosk bij.'
+                    : 'Configureer een nieuwe iPad-kiosk en koppel deze aan één of meerdere workshops.'"
             >
                 <x-slot name="actions">
                     <a href="{{ route('ipad-instances.index') }}" class="btn-secondary gap-[7px] px-3 text-[12px]">
@@ -62,7 +66,7 @@
             @endif
             @if ($errors->any())
                 <div role="alert" class="alert-error mb-4">
-                    @if (old('_token'))
+                    @if (session()->hasOldInput())
                         De iPad-instantie kon niet worden opgeslagen. Je invoer is bewaard. Controleer de gemarkeerde velden.
                     @else
                         Controleer de gemarkeerde velden en probeer het opnieuw.
@@ -70,7 +74,7 @@
                 </div>
             @endif
 
-            <form id="instance-form" method="POST" action="{{ $formAction }}" class="panel">
+            <form id="instance-form" method="POST" action="{{ $formAction }}" class="panel" @submit="prepareSubmit($event)">
                 @csrf
                 @if ($isEditing)
                     @method('PUT')
@@ -90,8 +94,18 @@
                     <p id="name-help" class="mt-1 text-[12px] leading-[17px] text-firda-muted">Geef deze iPad-instantie een herkenbare naam.</p>
 
                     <label for="description" class="mt-4 block text-[13px] font-semibold leading-[19px] text-firda-ink">Beschrijving <span class="ml-1 font-normal text-firda-muted">(optioneel)</span></label>
-                    <textarea id="description" name="description" rows="2" maxlength="1000" placeholder="Beschrijf eventueel de locatie of het doel van deze iPad." class="mt-2 min-h-[59px] w-full resize-y px-3 py-2">{{ old('description', $ipadInstance?->description) }}</textarea>
+                    <textarea id="description" name="description" rows="2" maxlength="1000" placeholder="Beschrijf eventueel de locatie of het doel van deze iPad." class="mt-2 min-h-[59px] w-full resize-y px-3 py-2 {{ $errors->has('description') ? 'border-firda-danger' : '' }}">{{ old('description', $ipadInstance?->description) }}</textarea>
                     @error('description') <p class="mt-1 text-[13px] font-medium text-firda-danger">{{ $message }}</p> @enderror
+
+                    <label for="header_text" class="mt-4 block text-[13px] font-semibold leading-[19px] text-firda-ink">Koptekst <span class="ml-1 font-normal text-firda-muted">(optioneel)</span></label>
+                    <textarea id="header_text" name="header_text" rows="2" maxlength="1000" aria-describedby="header-text-help header-text-error" placeholder="Tekst bovenaan de enquête" class="mt-2 min-h-[59px] w-full resize-y px-3 py-2 {{ $errors->has('header_text') ? 'border-firda-danger' : '' }}">{{ $headerText }}</textarea>
+                    @error('header_text') <p id="header-text-error" class="mt-1 text-[13px] font-medium text-firda-danger">{{ $message }}</p> @enderror
+                    <p id="header-text-help" class="mt-1 text-[12px] leading-[17px] text-firda-muted">Optioneel. Maximaal 1000 tekens.</p>
+
+                    <label for="question_text" class="mt-4 block text-[13px] font-semibold leading-[19px] text-firda-ink">Vraagtekst @if ($isEditing)<span class="text-firda-danger">*</span>@endif</label>
+                    <textarea id="question_text" name="question_text" rows="2" maxlength="1000" @if ($isEditing) required @endif aria-describedby="question-text-help question-text-error" class="mt-2 min-h-[59px] w-full resize-y px-3 py-2 {{ $errors->has('question_text') ? 'border-firda-danger' : '' }}">{{ $questionText }}</textarea>
+                    @error('question_text') <p id="question-text-error" class="mt-1 text-[13px] font-medium text-firda-danger">{{ $message }}</p> @enderror
+                    <p id="question-text-help" class="mt-1 text-[12px] leading-[17px] text-firda-muted">De vraag die bezoekers zien. Maximaal 1000 tekens. Standaard: {{ $defaultQuestion }}</p>
                 </section>
 
                 <section class="border-t border-firda-line px-[23px] py-[17px]">
@@ -101,7 +115,7 @@
                         </span>
                         <div class="min-w-0 flex-1">
                             <h2 class="text-[16px] font-semibold leading-[22px] text-firda-ink">Workshops koppelen</h2>
-                            <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Selecteer de workshops die bezoekers op deze iPad kunnen beoordelen.</p>
+                            <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Selecteer vaste workshops of voeg een eigen workshopnaam toe.</p>
                         </div>
                         <span class="text-[11px] font-semibold text-firda-muted">02</span>
                     </div>
@@ -114,18 +128,47 @@
                         <span class="bg-firda-mist px-3 py-1.5 text-[13px] font-semibold text-firda-primary" aria-live="polite"><span x-text="selected.length"></span> workshops geselecteerd</span>
                     </div>
                     <div class="grid gap-[7px] sm:grid-cols-2">
-                        @foreach ($workshops as $workshop)
-                            <label x-show="'{{ strtolower($workshop) }}'.includes(search.toLowerCase())" class="flex h-10 cursor-pointer items-center gap-2.5 border px-[11px] text-[13px] leading-[18px] text-firda-ink" :class="selected.includes(@js($workshop)) ? 'border-firda-primary bg-firda-mist font-semibold' : 'border-firda-line bg-white font-medium'">
-                                <input type="checkbox" name="workshops[]" value="{{ $workshop }}" x-model="selected" @change="if (selected.length > 0) previewVisible = true" class="sr-only">
-                                <span class="grid h-[17px] w-[17px] shrink-0 place-items-center border" :class="selected.includes(@js($workshop)) ? 'border-firda-primary bg-firda-primary text-white' : 'border-firda-stroke bg-white'">
-                                    <svg x-cloak x-show="selected.includes(@js($workshop))" class="h-3 w-3" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.2 5.4 10 11.5 3.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        @foreach ($presetWorkshops as $workshop)
+                            <label x-show="presetVisible(@js($workshop))" class="flex h-10 cursor-pointer items-center gap-2.5 border px-[11px] text-[13px] leading-[18px] text-firda-ink" :class="selectedPresets.includes(@js($workshop)) ? 'border-firda-primary bg-firda-mist font-semibold' : 'border-firda-line bg-white font-medium'">
+                                <input type="checkbox" name="workshops[]" value="{{ $workshop }}" x-model="selectedPresets" @change="syncSelected(); if (selected.length > 0) previewVisible = true" class="sr-only">
+                                <span class="grid h-[17px] w-[17px] shrink-0 place-items-center border" :class="selectedPresets.includes(@js($workshop)) ? 'border-firda-primary bg-firda-primary text-white' : 'border-firda-stroke bg-white'">
+                                    <svg x-cloak x-show="selectedPresets.includes(@js($workshop))" class="h-3 w-3" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.2 5.4 10 11.5 3.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                 </span>
                                 <span>{{ $workshop }}</span>
                             </label>
                         @endforeach
                     </div>
-                    @error('workshops') <p class="mt-2 text-[13px] font-medium text-firda-danger">{{ $message }}</p> @enderror
-                    @error('workshops.*') <p class="mt-2 text-[13px] font-medium text-firda-danger">{{ $message }}</p> @enderror
+
+                    <div class="mt-4 border-t border-firda-line pt-4">
+                        <h3 class="text-[13px] font-semibold leading-[19px] text-firda-ink">Eigen workshop</h3>
+                        <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Voeg een eigen workshopnaam toe, naast de vijf vaste workshops. Je kunt de naam later aanpassen of de workshop verwijderen.</p>
+                        <div class="mt-3 flex flex-col gap-2">
+                            <template x-for="item in custom" :key="item.key">
+                                <div class="flex flex-wrap items-center gap-2 border px-3 py-2" :class="item.included ? 'border-firda-primary bg-firda-mist' : 'border-firda-line bg-white'">
+                                    <label class="sr-only" :for="`custom-workshop-${item.key}`">Workshopnaam</label>
+                                    <input :id="`custom-workshop-${item.key}`" type="text" maxlength="255" autocomplete="off" x-model="item.name" @input="syncCustomName(item)" @blur="commitCustomName(item)" @keydown.enter.prevent="commitCustomName(item)" class="h-10 min-w-[180px] flex-1 px-3" :aria-label="`Workshopnaam ${item.name}`">
+                                    <input type="hidden" name="workshops[]" :value="item.name.trim()" :disabled="!item.included || item.name.trim() === ''">
+                                    <button type="button" class="btn-secondary" x-show="!item.included" @click="includeCustom(item)">Toevoegen</button>
+                                    <button type="button" class="btn-danger" @click="removeCustom(item)" :aria-label="`Verwijder workshop ${item.name}`">Verwijderen</button>
+                                </div>
+                            </template>
+                        </div>
+                        <div class="mt-3 flex flex-wrap items-center gap-2">
+                            <label class="sr-only" for="new-workshop-name">Nieuwe workshopnaam</label>
+                            <input id="new-workshop-name" type="text" maxlength="255" autocomplete="off" x-model="newWorkshopName" @keydown.enter.prevent="addCustom()" placeholder="Naam van een eigen workshop" class="h-10 min-w-[220px] flex-1 px-3">
+                            <button type="button" class="btn-secondary" @click="addCustom()">Workshop toevoegen</button>
+                        </div>
+                        <p class="mt-2 text-[13px] font-medium text-firda-danger" x-cloak x-show="workshopNotice" x-text="workshopNotice" role="alert"></p>
+                    </div>
+                    @if ($workshopMessages !== [])
+                        <div role="alert" class="alert-error mt-3">
+                            <ul class="space-y-1">
+                                @foreach ($workshopMessages as $message)
+                                    <li>{{ $message }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
                 </section>
 
                 <section class="border-t border-firda-line px-[23px] py-[17px]" x-show="selected.length > 0" x-cloak>
@@ -135,11 +178,19 @@
                         </span>
                         <div class="min-w-0 flex-1">
                             <h2 class="text-[16px] font-semibold leading-[22px] text-firda-ink">Antwoordopties</h2>
-                            <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Stel per gekoppelde workshop in welke antwoorden bezoekers kunnen kiezen.</p>
+                            <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Stel per gekoppelde workshop in welke antwoorden bezoekers kunnen kiezen. Minimaal twee opties per workshop.</p>
                         </div>
                         <span class="text-[11px] font-semibold text-firda-muted">03</span>
                     </div>
-                    @error('answer_options') <p class="mb-3 text-[13px] font-medium text-firda-danger">{{ $message }}</p> @enderror
+                    @if ($answerMessages !== [])
+                        <div role="alert" class="alert-error mb-3">
+                            <ul class="space-y-1">
+                                @foreach ($answerMessages as $message)
+                                    <li>{{ $message }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
                     <div class="flex flex-col gap-6">
                         <template x-for="workshop in selected" :key="workshop">
                             <div>
@@ -147,12 +198,13 @@
                                     <p class="text-[13px] font-semibold leading-[19px] text-firda-ink" x-text="workshop"></p>
                                     <button type="button" class="btn-secondary" @click="addOption(workshop)">+ Optie toevoegen</button>
                                 </div>
+                                <p class="mb-2 text-[13px] font-medium text-firda-danger" x-cloak x-show="workshopAnswerMessage(workshop)" x-text="workshopAnswerMessage(workshop)"></p>
                                 <div class="grid gap-2 lg:grid-cols-2">
                                     <template x-for="(option, index) in options[workshop]" :key="option.key">
-                                        <div class="flex items-center gap-1.5">
+                                        <div class="flex flex-wrap items-center gap-1.5">
                                             <span class="grid h-[34px] w-[23px] shrink-0 place-items-center bg-firda-mist text-[12px] font-semibold text-firda-primary" x-text="index + 1"></span>
                                             <input type="hidden" :name="`answer_options[${workshop}][${index}][id]`" :value="option.id ?? ''">
-                                            <input type="text" maxlength="255" required :name="`answer_options[${workshop}][${index}][text]`" x-model="option.text" class="h-[34px] min-w-0 flex-1 px-3" :aria-label="`Antwoordoptie ${index + 1} voor ${workshop}`">
+                                            <input type="text" maxlength="255" required :name="`answer_options[${workshop}][${index}][text]`" x-model="option.text" class="h-[34px] min-w-0 flex-1 px-3" :class="optionMessage(workshop, index) ? 'border-firda-danger' : ''" :aria-invalid="optionMessage(workshop, index) ? 'true' : 'false'" :aria-label="`Antwoordoptie ${index + 1} voor ${workshop}`">
                                             <button type="button" class="grid h-[34px] w-[30px] place-items-center border border-firda-line bg-firda-mist text-firda-primary disabled:opacity-40" @click="moveOption(workshop, index, -1)" :disabled="index === 0" :aria-label="`Verplaats optie ${index + 1} omhoog`">
                                                 <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 12V4m0 0L4.5 7.5M8 4l3.5 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                             </button>
@@ -162,6 +214,7 @@
                                             <button type="button" class="grid h-[34px] w-[30px] place-items-center border border-firda-stroke bg-white text-firda-danger disabled:opacity-40" @click="removeOption(workshop, index)" :disabled="options[workshop].length <= 2" :aria-label="`Verwijder optie ${index + 1}`">
                                                 <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 4.5h9M6 4.5V3.2h4v1.3M4.5 4.5l.6 8.2h5.8l.6-8.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                             </button>
+                                            <p class="basis-full text-[12px] font-medium text-firda-danger" x-cloak x-show="optionMessage(workshop, index)" x-text="optionMessage(workshop, index)"></p>
                                         </div>
                                     </template>
                                 </div>

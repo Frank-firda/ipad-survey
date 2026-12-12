@@ -4,7 +4,7 @@
         ['label' => $ipadInstance->name],
     ]" />
 
-    <div class="px-4 pb-8 pt-[30px] sm:px-6 lg:px-[68px]">
+    <div class="px-4 pb-8 pt-[30px] sm:px-6 lg:px-[68px]" x-data="{ confirmDelete: false }">
         @if (session('status'))
             <div role="status" class="alert-success mb-5">{{ session('status') }}</div>
         @endif
@@ -17,6 +17,10 @@
                 </a>
             </x-slot>
         </x-page-heading>
+
+        <div class="mb-5">
+            <x-instance-status :active="$ipadInstance->is_active" />
+        </div>
 
         <section class="panel flex flex-col gap-5 px-[23px] py-5">
             <div>
@@ -67,8 +71,29 @@
             @endforelse
         </section>
 
-        <div class="mt-5 flex justify-end">
+        <div class="mt-5 flex flex-wrap items-center justify-end gap-2">
+            @include('ipad-instances.partials.toggle-form', ['instance' => $ipadInstance])
+            <button type="button" class="btn-danger" @click="confirmDelete = true">Verwijderen</button>
             <a href="{{ route('ipad-instances.edit', $ipadInstance) }}" class="btn-primary">Instantie aanpassen</a>
+        </div>
+
+        <div x-cloak x-show="confirmDelete" class="fixed inset-0 z-50 flex items-center justify-center bg-firda-sidebar/55 p-4" @keydown.escape.window="confirmDelete = false" @click.self="confirmDelete = false">
+            <section role="dialog" aria-modal="true" aria-labelledby="delete-instance-title" class="w-full max-w-[492px] border border-firda-line bg-white">
+                <form method="POST" action="{{ route('ipad-instances.destroy', $ipadInstance) }}">
+                    @csrf
+                    @method('DELETE')
+                    <div class="flex flex-col gap-4 px-6 py-[23px]">
+                        <h2 id="delete-instance-title" class="font-serif text-[27px] font-normal leading-[31px] tracking-[-0.55px] text-firda-ink">iPad-instantie verwijderen?</h2>
+                        <p class="text-[14px] font-light leading-[21px] text-firda-muted">
+                            Weet je zeker dat je <strong class="font-semibold text-firda-ink">{{ $ipadInstance->name }}</strong> wilt verwijderen? Alle gekoppelde workshops en antwoorden worden ook verwijderd. Dit kan niet ongedaan worden gemaakt.
+                        </p>
+                    </div>
+                    <footer class="flex justify-end gap-[9px] border-t border-firda-line bg-firda-mist px-6 py-[15px]">
+                        <button type="button" @click="confirmDelete = false" class="btn-secondary">Annuleren</button>
+                        <button type="submit" class="btn-danger">Verwijderen</button>
+                    </footer>
+                </form>
+            </section>
         </div>
     </div>
 </x-app-layout>
