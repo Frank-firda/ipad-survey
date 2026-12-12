@@ -11,7 +11,7 @@
         <main class="mx-auto flex min-h-screen max-w-xl flex-col justify-center px-6 py-16">
             <x-firda-mark />
             <h1 class="mt-6 font-serif text-[38px] font-normal leading-[43px] tracking-[-1.15px]">iPad Survey</h1>
-            <p class="mt-3 text-[14px] font-light leading-[21px] text-firda-muted">Koppel deze iPad aan een instantie, of bekijk de antwoorden van één kiosk.</p>
+            <p class="mt-3 text-[14px] font-light leading-[21px] text-firda-muted">Koppel deze iPad aan een instantie met de koppelcode.</p>
 
             <form method="POST" action="{{ route('kiosk.pair.store') }}" class="panel mt-8 p-6">
                 @csrf
@@ -25,11 +25,6 @@
                 @enderror
                 <button type="submit" class="btn-primary mt-4 h-12 w-full">Verbinden</button>
             </form>
-
-            <div class="mt-4 flex flex-col gap-3">
-                <a href="{{ route('public.answers') }}" class="btn-secondary h-12 w-full">Bekijk antwoorden</a>
-                <a href="{{ route('login') }}" class="btn-secondary h-12 w-full">Beheer iPads</a>
-            </div>
         </main>
     </body>
 </html>

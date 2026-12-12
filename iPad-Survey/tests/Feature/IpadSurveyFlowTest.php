@@ -194,7 +194,12 @@ class IpadSurveyFlowTest extends TestCase
         $this->get(route('ipad-instances.show', $instance))->assertOk();
         $this->get(route('ipad-instances.edit', $instance))->assertOk();
         $this->get(route('responses.index'))->assertOk();
-        $this->get(route('home'))->assertOk()->assertSee('Bekijk antwoorden')->assertSee('Beheer iPads');
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('Koppelcode')
+            ->assertSee('Verbinden')
+            ->assertDontSee('Bekijk antwoorden')
+            ->assertDontSee('Beheer iPads');
         $this->get('/kiosk')->assertNotFound();
         $this->post(route('kiosk.pair.store'), ['pairing_code' => $instance->pairing_code])
             ->assertRedirect(route('kiosk.survey'));
