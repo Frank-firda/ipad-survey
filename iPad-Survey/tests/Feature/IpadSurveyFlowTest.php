@@ -201,7 +201,7 @@ class IpadSurveyFlowTest extends TestCase
         $this->get(route('kiosk.survey'))->assertOk()->assertSee('Hoe heb je dit ervaren?');
     }
 
-    public function test_answers_can_be_exported_as_a_filtered_csv(): void
+    public function test_answers_can_be_exported_as_a_filtered_spreadsheet(): void
     {
         $instance = IpadInstance::create([
             'name' => 'iPad Hoofdingang',
@@ -222,6 +222,6 @@ class IpadSurveyFlowTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('responses.export', ['instance' => $instance->id]))
             ->assertOk()
-            ->assertDownload('ipad-survey-antwoorden.csv');
+            ->assertDownload('ipad-survey-antwoorden.xlsx');
     }
 }

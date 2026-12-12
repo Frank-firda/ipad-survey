@@ -1,0 +1,136 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AnswerOption;
+use App\Models\IpadInstance;
+use App\Models\WorkshopOption;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class KioskJsonResponseTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_json_submission_returns_created_and_form_submission_still_redirects(): void
+    {
+        [$instance, $workshop, $answer] = $this->pairedKiosk();
+
+        $this->withHeader('Accept', 'application/json')
+            ->post(route('kiosk.response.store'), [
+                'workshop_option_id' => $workshop->id,
+                'answer_option_id' => $answer->id,
+            ])
+            ->assertCreated()
+            ->assertExactJson([
+                'saved' => true,
+                'message' => 'Je antwoord is opgeslagen.',
+            ]);
+
+        $this->assertDatabaseHas('responses', [
+            'ipad_instance_id' => $instance->id,
+            'workshop_option_id' => $workshop->id,
+            'answer_option_id' => $answer->id,
+            'answer_text' => 'Tevreden',
+        ]);
+
+        $this->flushHeaders()->post(route('kiosk.response.store'), [
+            'workshop_option_id' => $workshop->id,
+            'answer_option_id' => $answer->id,
+        ])->assertRedirect(route('kiosk.survey'))
+            ->assertSessionHas('response_saved', true);
+    }
+
+    public function test_json_submission_reports_validation_and_domain_errors(): void
+    {
+        [$instance, $workshop, $answer] = $this->pairedKiosk();
+        $other = $instance->workshopOptions()->create(['text' => 'Andere workshop']);
+        $foreign = $other->answerOptions()->create([
+            'value' => 1,
+            'text' => 'Slecht',
+            'sort_order' => 1,
+        ]);
+
+        $this->withHeader('Accept', 'application/json')
+            ->post(route('kiosk.response.store'), [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['answer_option_id', 'workshop_option_id']);
+
+        $this->withHeader('Accept', 'application/json')
+            ->post(route('kiosk.response.store'), [
+                'workshop_option_id' => $workshop->id,
+                'answer_option_id' => $foreign->id,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['answer_option_id'])
+            ->assertJsonPath('errors.answer_option_id.0', 'De gekozen optie is niet geldig. Probeer het opnieuw.');
+
+        $this->assertDatabaseCount('responses', 0);
+
+        $this->flushHeaders()
+            ->from(route('kiosk.survey'))
+            ->post(route('kiosk.response.store'), [
+                'workshop_option_id' => $workshop->id,
+                'answer_option_id' => $foreign->id,
+            ])
+            ->assertRedirect(route('kiosk.survey'))
+            ->assertSessionHasErrors('answer_option_id');
+
+        $instance->update(['is_active' => false]);
+
+        $this->withHeader('Accept', 'application/json')
+            ->post(route('kiosk.response.store'), [
+                'workshop_option_id' => $workshop->id,
+                'answer_option_id' => $answer->id,
+            ])
+            ->assertStatus(409)
+            ->assertExactJson([
+                'saved' => false,
+                'message' => 'Deze iPad is niet gekoppeld of niet actief.',
+            ]);
+
+        $this->get(route('kiosk.survey'))->assertRedirect(route('home'));
+    }
+
+    public function test_json_submission_without_a_paired_kiosk_is_a_conflict(): void
+    {
+        $this->withHeader('Accept', 'application/json')
+            ->post(route('kiosk.response.store'), [
+                'workshop_option_id' => 1,
+                'answer_option_id' => 1,
+            ])
+            ->assertStatus(409)
+            ->assertJson([
+                'saved' => false,
+                'message' => 'Deze iPad is niet gekoppeld of niet actief.',
+            ]);
+
+        $this->flushHeaders()->post(route('kiosk.response.store'), [
+            'workshop_option_id' => 1,
+            'answer_option_id' => 1,
+        ])->assertRedirect(route('home'));
+    }
+
+    /**
+     * @return array{0: IpadInstance, 1: WorkshopOption, 2: AnswerOption}
+     */
+    private function pairedKiosk(): array
+    {
+        $instance = IpadInstance::create([
+            'name' => 'iPad Hoofdingang',
+            'question_text' => 'Hoe heb je dit ervaren?',
+            'pairing_code' => 'FIR-JSON-0001',
+        ]);
+        $workshop = $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
+        $answer = $workshop->answerOptions()->create([
+            'value' => 4,
+            'text' => 'Tevreden',
+            'sort_order' => 1,
+        ]);
+
+        $this->post(route('kiosk.pair.store'), ['pairing_code' => $instance->pairing_code])
+            ->assertRedirect(route('kiosk.survey'));
+
+        return [$instance, $workshop, $answer];
+    }
+}
