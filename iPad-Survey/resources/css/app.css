@@ -36,6 +36,10 @@
         @apply inline-flex h-[38px] items-center justify-center border border-firda-stroke bg-white px-[13px] text-[13px] font-semibold leading-[18px] text-firda-ink hover:bg-firda-mist focus:outline-none focus:ring-2 focus:ring-firda-primary focus:ring-offset-2;
     }
 
+    .btn-danger {
+        @apply inline-flex h-[38px] items-center justify-center bg-firda-danger px-[13px] text-[13px] font-semibold leading-[18px] text-white hover:bg-[#8f1c14] focus:outline-none focus:ring-2 focus:ring-firda-danger focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+    }
+
     .panel {
         @apply overflow-hidden border border-firda-line bg-white;
     }
