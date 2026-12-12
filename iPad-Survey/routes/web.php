@@ -28,6 +28,8 @@ Route::get('/dashboard', fn () => redirect()->route('ipad-instances.index'))
 
 Route::middleware('auth')->group(function () {
     Route::get('/ipad-instances/create', [IpadInstanceController::class, 'create'])->name('ipad-instances.create');
+    Route::match(['post', 'patch'], '/ipad-instances/{ipadInstance}/active', [IpadInstanceController::class, 'toggle'])
+        ->name('ipad-instances.toggle');
     Route::resource('ipad-instances', IpadInstanceController::class)
         ->except(['create', 'edit', 'update'])
         ->names('ipad-instances');
