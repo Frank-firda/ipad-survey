@@ -19,9 +19,12 @@ class PublicAnswersAndOptionsTest extends TestCase
             ->assertRedirect(route('ipad-instances.index'));
     }
 
-    public function test_login_page_links_to_registration(): void
+    public function test_login_page_does_not_link_to_registration(): void
     {
-        $this->get(route('login'))->assertOk()->assertSee('Account aanmaken');
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertDontSee('Account aanmaken')
+            ->assertDontSee(route('register'), false);
     }
 
     public function test_public_answers_are_limited_to_the_pairing_code(): void
