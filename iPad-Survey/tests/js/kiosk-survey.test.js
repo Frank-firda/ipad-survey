@@ -409,8 +409,10 @@ test('a 201 response with saved true stores the answer', async () => {
     assert.equal(captured.init.body.get('_token'), 'csrf-test');
     assert.equal(captured.init.body.get('workshop_option_id'), '1');
     assert.equal(captured.init.body.get('answer_option_id'), '10');
-    assert.equal(typeof captured.init.body.get('client_uuid'), 'string');
-    assert.notEqual(captured.init.body.get('client_uuid'), '');
+    assert.match(
+        captured.init.body.get('client_uuid'),
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
     assert.equal(component.sent, true);
     assert.equal(component.sending, false);
     assert.equal(component.notice, '');
