@@ -40,7 +40,10 @@ class AdminInstanceUiTest extends TestCase
         );
         $this->assertStringContainsString('name="_token"', $activeHtml);
         $activePage->assertSee('Weet je zeker dat je');
+        $activePage->assertSee('permanent wilt verwijderen');
+        $activePage->assertSee('Een instantie met antwoorden kan niet worden verwijderd.');
         $activePage->assertSee('Dit kan niet ongedaan worden gemaakt.');
+        $activePage->assertDontSee('Alle gekoppelde workshops en antwoorden worden ook verwijderd.');
         $activePage->assertSee('role="dialog"', false);
         $activePage->assertDontSee('Inactieve iPad');
 
@@ -76,7 +79,10 @@ class AdminInstanceUiTest extends TestCase
         $activePage->assertSee('Deactiveren');
         $activePage->assertSee('Weet je zeker dat je');
         $activePage->assertSee($active->name);
+        $activePage->assertSee('permanent wilt verwijderen');
+        $activePage->assertSee('Een instantie met antwoorden kan niet worden verwijderd.');
         $activePage->assertSee('Dit kan niet ongedaan worden gemaakt.');
+        $activePage->assertDontSee('Alle gekoppelde workshops en antwoorden worden ook verwijderd.');
         $this->assertMatchesRegularExpression(
             '/<form[^>]*action="'.preg_quote(route('ipad-instances.toggle', $active), '/').'"[\s\S]*?name="_method" value="PATCH"[\s\S]*?>\s*Deactiveren\s*</',
             $activeHtml,
@@ -499,6 +505,26 @@ class AdminInstanceUiTest extends TestCase
             ->assertSee('role="alert"', false);
 
         $this->assertDatabaseHas('ipad_instances', ['id' => $blocked->id]);
+    }
+
+    public function test_default_kiosk_renders_the_prompt_once(): void
+    {
+        $instance = IpadInstance::create([
+            'name' => 'Standaard kiosk',
+            'pairing_code' => 'FIR-HDR0-0001',
+        ]);
+        $prompt = IpadInstance::DEFAULT_PROMPT;
+
+        $this->assertSame($prompt, $instance->header_text);
+        $this->assertSame($prompt, $instance->question_text);
+
+        $this->post(route('kiosk.pair.store'), ['pairing_code' => $instance->pairing_code])
+            ->assertRedirect(route('kiosk.survey'));
+
+        $page = $this->get(route('kiosk.survey'));
+        $page->assertOk();
+        $page->assertDontSee('data-kiosk-header', false);
+        $this->assertSame(2, substr_count($page->getContent(), $prompt));
     }
 
     public function test_kiosk_survey_renders_a_non_empty_header_text_escaped(): void

@@ -254,6 +254,43 @@ test('nested answer-option errors use the indexed workshop contract', () => {
     assert.equal(form.optionMessage(0, 0), '');
 });
 
+test('renaming a saved custom workshop to a preset name keeps its id', () => {
+    const form = instanceForm({
+        rows: [
+            {
+                id: 15,
+                text: 'Open dag robotica',
+                answer_options: [
+                    { id: 21, text: 'Uitstekend' },
+                    { id: 22, text: 'Kan beter' },
+                ],
+            },
+        ],
+    });
+    const item = form.custom[0];
+
+    item.name = 'workshop techniek';
+    form.syncCustomName(item);
+
+    assert.equal(item.id, 15);
+    assert.equal(form.custom.length, 1);
+    assert.deepEqual(form.selectedPresets, []);
+    assert.equal(form.submitted.length, 1);
+    assert.equal(form.submitted[0].id, 15);
+    assert.equal(form.submitted[0].text, 'workshop techniek');
+    assert.deepEqual(form.submitted[0].options.map((option) => [option.id, option.text]), [
+        [21, 'Uitstekend'],
+        [22, 'Kan beter'],
+    ]);
+
+    item.name = 'Workshop Techniek';
+    form.commitCustomName(item);
+
+    assert.equal(form.submitted[0].id, 15);
+    assert.equal(form.submitted[0].text, 'Workshop Techniek');
+    assert.deepEqual(form.selectedPresets, []);
+});
+
 test('submit trims custom names without dropping the workshop id', () => {
     const form = instanceForm({
         ids: { 'Eigen keuze': 6 },

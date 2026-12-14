@@ -354,7 +354,7 @@ export function instanceForm(config = {}) {
 
             const preset = this.matchingPreset(next);
 
-            if (preset) {
+            if (preset && item.id == null) {
                 this.adoptPreset(item, preset);
 
                 return;
@@ -434,7 +434,7 @@ export function instanceForm(config = {}) {
 
             const preset = this.matchingPreset(name);
 
-            if (preset) {
+            if (preset && item.id == null) {
                 item.name = name;
                 this.adoptPreset(item, preset);
 

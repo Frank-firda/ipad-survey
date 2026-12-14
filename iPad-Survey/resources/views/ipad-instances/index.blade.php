@@ -95,7 +95,7 @@
                 <div class="flex flex-col gap-4 px-6 py-[23px]">
                     <h2 id="delete-instance-title" class="font-serif text-[27px] font-normal leading-[31px] tracking-[-0.55px] text-firda-ink">iPad-instantie verwijderen?</h2>
                     <p class="text-[14px] font-light leading-[21px] text-firda-muted">
-                        Weet je zeker dat je <strong class="font-semibold text-firda-ink" x-text="pendingDelete ? pendingDelete.name : ''"></strong> wilt verwijderen? Alle gekoppelde workshops en antwoorden worden ook verwijderd. Dit kan niet ongedaan worden gemaakt.
+                        Weet je zeker dat je <strong class="font-semibold text-firda-ink" x-text="pendingDelete ? pendingDelete.name : ''"></strong> permanent wilt verwijderen? Dit kan niet ongedaan worden gemaakt. Een instantie met antwoorden kan niet worden verwijderd.
                     </p>
                 </div>
                 <footer class="flex justify-end gap-[9px] border-t border-firda-line bg-firda-mist px-6 py-[15px]">
