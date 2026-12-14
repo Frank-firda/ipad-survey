@@ -7,6 +7,9 @@
         @if (session('status'))
             <div role="status" class="alert-success mb-5">{{ session('status') }}</div>
         @endif
+        @if (session('error'))
+            <div role="alert" class="alert-error mb-5">{{ session('error') }}</div>
+        @endif
         @error('status')
             <div role="alert" class="alert-error mb-5">{{ $message }}</div>
         @enderror
