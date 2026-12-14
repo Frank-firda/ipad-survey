@@ -217,8 +217,8 @@ class IpadSurveyFlowTest extends TestCase
             ->assertOk()
             ->assertSee('Koppelcode')
             ->assertSee('Verbinden')
-            ->assertDontSee('Bekijk antwoorden')
-            ->assertDontSee('Beheer iPads');
+            ->assertSee('Bekijk antwoorden')
+            ->assertSee('Beheer iPads');
         $this->get('/kiosk')->assertNotFound();
         $this->post(route('kiosk.pair.store'), ['pairing_code' => $instance->pairing_code])
             ->assertRedirect(route('kiosk.survey'));
