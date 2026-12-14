@@ -12,8 +12,12 @@ Route::get('/', function () {
 Route::post('/pair', [ResponseController::class, 'pair'])
     ->middleware('throttle:pairing')
     ->name('kiosk.pair.store');
-Route::get('/survey', [ResponseController::class, 'survey'])->name('kiosk.survey');
-Route::post('/survey/response', [ResponseController::class, 'store'])->name('kiosk.response.store');
+Route::get('/survey', [ResponseController::class, 'survey'])
+    ->middleware('kiosk.pairing')
+    ->name('kiosk.survey');
+Route::post('/survey/response', [ResponseController::class, 'store'])
+    ->middleware('kiosk.pairing')
+    ->name('kiosk.response.store');
 
 Route::get('/bekijk-antwoorden', [ResponseController::class, 'publicForm'])->name('public.answers');
 Route::post('/bekijk-antwoorden', [ResponseController::class, 'publicLookup'])

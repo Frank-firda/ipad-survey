@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\IpadInstance;
 use App\Models\Response;
+use App\Support\KioskPairing;
 use App\Support\ResponseDistribution;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -116,6 +117,7 @@ class ResponseController extends Controller
         }
 
         $request->session()->put('kiosk_instance_id', $instance->id);
+        KioskPairing::remember($instance->id);
 
         return redirect()->route('kiosk.survey');
     }
@@ -163,6 +165,7 @@ class ResponseController extends Controller
             'answer_option_id' => ['required', 'integer', 'exists:answer_options,id'],
             'workshop_option_id' => [$workshopRule, 'integer', 'exists:workshop_options,id'],
             'client_uuid' => ['sometimes', 'nullable', 'uuid'],
+            'answered_at' => ['sometimes', 'nullable'],
         ], [
             'answer_option_id.required' => 'Selecteer een antwoord.',
             'answer_option_id.exists' => 'Dit antwoord is niet geldig. Probeer het opnieuw.',
@@ -185,14 +188,16 @@ class ResponseController extends Controller
         }
 
         $clientUuid = $data['client_uuid'] ?? null;
+        $answeredAt = $this->resolveAnsweredAt($data['answered_at'] ?? null);
 
         try {
-            DB::transaction(function () use ($instance, $answerOption, $workshopOption, $clientUuid): void {
+            DB::transaction(function () use ($instance, $answerOption, $workshopOption, $clientUuid, $answeredAt): void {
                 $attributes = [
                     'ipad_instance_id' => $instance->id,
                     'answer_option_id' => $answerOption->id,
                     'workshop_option_id' => $workshopOption?->id,
                     'answer_text' => $answerOption->text,
+                    'created_at' => $answeredAt,
                 ];
 
                 if ($clientUuid) {
@@ -259,6 +264,39 @@ class ResponseController extends Controller
         }
 
         return redirect()->route('kiosk.survey')->with('response_saved', true);
+    }
+
+    private function resolveAnsweredAt(mixed $value): Carbon
+    {
+        if ($value === null || $value === '') {
+            return now();
+        }
+
+        if (! is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/', $value) !== 1) {
+            throw ValidationException::withMessages([
+                'answered_at' => 'De tijd van het antwoord is ongeldig.',
+            ]);
+        }
+
+        try {
+            $answeredAt = Carbon::parse($value);
+        } catch (\Throwable) {
+            throw ValidationException::withMessages([
+                'answered_at' => 'De tijd van het antwoord is ongeldig.',
+            ]);
+        }
+
+        if ($answeredAt->greaterThan(now())) {
+            return now();
+        }
+
+        $earliest = now()->copy()->subHours(24);
+
+        if ($answeredAt->lessThan($earliest)) {
+            return $earliest;
+        }
+
+        return $answeredAt;
     }
 
     /**
