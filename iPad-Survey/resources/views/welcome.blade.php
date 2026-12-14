@@ -25,6 +25,11 @@
                 @enderror
                 <button type="submit" class="btn-primary mt-4 h-12 w-full">Verbinden</button>
             </form>
+
+            <div class="mt-4 flex flex-col gap-3">
+                <a href="{{ route('public.answers') }}" class="btn-secondary h-12 w-full">Bekijk antwoorden</a>
+                <a href="{{ route('login') }}" class="btn-secondary h-12 w-full">Beheer iPads</a>
+            </div>
         </main>
     </body>
 </html>
