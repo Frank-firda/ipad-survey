@@ -183,6 +183,27 @@ class PublicAnswersAndOptionsTest extends TestCase
 
             $this->post(route('kiosk.pair.store'), ['pairing_code' => 'FIR-0000-ZZZZ'])
                 ->assertStatus(429);
+
+            $this->post(route('public.answers.lookup'), ['pairing_code' => 'ONGELDIG'])
+                ->assertSessionHasErrors('pairing_code');
+        } finally {
+            Cache::flush();
+        }
+    }
+
+    public function test_public_results_throttle_does_not_block_pairing(): void
+    {
+        try {
+            for ($attempt = 0; $attempt < 10; $attempt++) {
+                $this->post(route('public.answers.lookup'), ['pairing_code' => 'ONGELDIG'])
+                    ->assertSessionHasErrors('pairing_code');
+            }
+
+            $this->post(route('public.answers.lookup'), ['pairing_code' => 'ONGELDIG'])
+                ->assertStatus(429);
+
+            $this->post(route('kiosk.pair.store'), ['pairing_code' => 'FIR-0000-ZZZZ'])
+                ->assertSessionHasErrors('pairing_code');
         } finally {
             Cache::flush();
         }
