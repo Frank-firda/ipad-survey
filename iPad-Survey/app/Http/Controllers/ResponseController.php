@@ -6,6 +6,7 @@ use App\Models\IpadInstance;
 use App\Models\Response;
 use App\Support\ResponseDistribution;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -161,11 +162,13 @@ class ResponseController extends Controller
         $data = $request->validate([
             'answer_option_id' => ['required', 'integer', 'exists:answer_options,id'],
             'workshop_option_id' => [$workshopRule, 'integer', 'exists:workshop_options,id'],
+            'client_uuid' => ['sometimes', 'nullable', 'uuid'],
         ], [
             'answer_option_id.required' => 'Selecteer een antwoord.',
             'answer_option_id.exists' => 'Dit antwoord is niet geldig. Probeer het opnieuw.',
             'workshop_option_id.required' => 'Selecteer een workshop.',
             'workshop_option_id.exists' => 'Deze workshop is niet geldig. Probeer het opnieuw.',
+            'client_uuid.uuid' => 'De client-uuid is ongeldig.',
         ]);
 
         $workshopOption = isset($data['workshop_option_id'])
@@ -181,16 +184,53 @@ class ResponseController extends Controller
             ]);
         }
 
+        $clientUuid = $data['client_uuid'] ?? null;
+
         try {
-            DB::transaction(function () use ($instance, $answerOption, $workshopOption): void {
-                $instance->responses()->create([
+            DB::transaction(function () use ($instance, $answerOption, $workshopOption, $clientUuid): void {
+                $attributes = [
+                    'ipad_instance_id' => $instance->id,
                     'answer_option_id' => $answerOption->id,
                     'workshop_option_id' => $workshopOption?->id,
                     'answer_text' => $answerOption->text,
-                ]);
+                ];
 
+                if ($clientUuid) {
+                    $response = Response::query()->firstOrCreate(
+                        ['client_uuid' => $clientUuid],
+                        $attributes,
+                    );
+
+                    if ($response->wasRecentlyCreated) {
+                        $instance->update(['last_seen_at' => now()]);
+                    }
+
+                    return;
+                }
+
+                $instance->responses()->create($attributes);
                 $instance->update(['last_seen_at' => now()]);
             });
+        } catch (UniqueConstraintViolationException $exception) {
+            if (! $clientUuid || ! Response::query()->where('client_uuid', $clientUuid)->exists()) {
+                Log::error('Failed to save a kiosk response.', [
+                    'ipad_instance_id' => $instance->id,
+                    'exception' => $exception,
+                ]);
+
+                $message = 'Je antwoord kon niet worden opgeslagen. Controleer de verbinding en probeer het opnieuw.';
+
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'saved' => false,
+                        'message' => $message,
+                    ], 500);
+                }
+
+                return back()
+                    ->withInput()
+                    ->with('response_error', $message);
+            }
         } catch (QueryException $exception) {
             Log::error('Failed to save a kiosk response.', [
                 'ipad_instance_id' => $instance->id,

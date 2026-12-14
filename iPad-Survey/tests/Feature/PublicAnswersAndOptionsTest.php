@@ -86,15 +86,20 @@ class PublicAnswersAndOptionsTest extends TestCase
 
         $this->actingAs($admin)->post(route('ipad-instances.store'), [
             'name' => 'iPad Hoofdingang',
-            'workshops' => ['Workshop Techniek', 'Workshop Media & Design'],
-            'answer_options' => [
-                'Workshop Techniek' => [
-                    ['text' => 'Neutraal'],
-                    ['text' => 'Goed'],
+            'workshops' => [
+                [
+                    'text' => 'Workshop Techniek',
+                    'answer_options' => [
+                        ['text' => 'Neutraal'],
+                        ['text' => 'Goed'],
+                    ],
                 ],
-                'Workshop Media & Design' => [
-                    ['text' => 'Slecht'],
-                    ['text' => 'Uitstekend'],
+                [
+                    'text' => 'Workshop Media & Design',
+                    'answer_options' => [
+                        ['text' => 'Slecht'],
+                        ['text' => 'Uitstekend'],
+                    ],
                 ],
             ],
         ])->assertRedirect(route('ipad-instances.create'));
@@ -115,18 +120,25 @@ class PublicAnswersAndOptionsTest extends TestCase
 
         $this->put(route('ipad-instances.update', $instance), [
             'name' => 'iPad Hoofdingang',
-            'workshops' => ['Workshop Techniek', 'Workshop Media & Design'],
-            'answer_options' => [
-                'Workshop Techniek' => [
-                    ['id' => $techniek->answerOptions->last()->id, 'text' => 'Goed'],
-                    ['text' => 'Prima'],
+            'workshops' => [
+                [
+                    'id' => $techniek->id,
+                    'text' => 'Workshop Techniek',
+                    'answer_options' => [
+                        ['id' => $techniek->answerOptions->last()->id, 'text' => 'Goed'],
+                        ['text' => 'Prima'],
+                    ],
                 ],
-                'Workshop Media & Design' => [
-                    ['id' => $media->answerOptions[0]->id, 'text' => 'Slecht'],
-                    ['id' => $media->answerOptions[1]->id, 'text' => 'Uitstekend'],
+                [
+                    'id' => $media->id,
+                    'text' => 'Workshop Media & Design',
+                    'answer_options' => [
+                        ['id' => $media->answerOptions[0]->id, 'text' => 'Slecht'],
+                        ['id' => $media->answerOptions[1]->id, 'text' => 'Uitstekend'],
+                    ],
                 ],
             ],
-        ])->assertSessionHasErrors('answer_options');
+        ])->assertSessionHasErrors('workshops.0.answer_options');
 
         $this->assertDatabaseHas('answer_options', ['id' => $used->id, 'text' => 'Neutraal']);
     }

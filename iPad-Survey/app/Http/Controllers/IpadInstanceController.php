@@ -55,17 +55,19 @@ class IpadInstanceController extends Controller
     public function create(): View
     {
         $ipadInstance = null;
-        $selectedWorkshops = old('workshops', []);
-        $workshops = $this->workshopCatalog(null);
-        $answerOptionState = $this->answerOptionState(null, $selectedWorkshops);
+        $workshopRows = $this->workshopRows(null);
+        $selectedWorkshops = $this->selectedWorkshopNames(null, $workshopRows);
+        $workshops = $this->workshopCatalog(null, $selectedWorkshops);
+        $answerOptionState = $this->answerOptionState($workshopRows, $selectedWorkshops);
         $createdInstance = session('created_instance_id')
-            ? IpadInstance::with('workshopOptions')->find(session('created_instance_id'))
+            ? IpadInstance::with('workshopOptions.answerOptions')->find(session('created_instance_id'))
             : null;
 
         return view('ipad-instances.form', compact(
             'ipadInstance',
             'selectedWorkshops',
             'workshops',
+            'workshopRows',
             'answerOptionState',
             'createdInstance',
         ));
@@ -85,7 +87,7 @@ class IpadInstanceController extends Controller
                     'pairing_code' => $this->newPairingCode(),
                 ]);
 
-                $this->syncWorkshops($instance, $data['workshops'], $data['answer_options'] ?? []);
+                $this->syncWorkshops($instance, $data['workshops']);
 
                 return $instance;
             });
@@ -118,15 +120,17 @@ class IpadInstanceController extends Controller
     public function edit(IpadInstance $ipadInstance): View
     {
         $ipadInstance->load('workshopOptions.answerOptions');
-        $workshops = $this->workshopCatalog($ipadInstance);
-        $selectedWorkshops = old('workshops', $ipadInstance->workshopOptions->pluck('text')->all());
-        $answerOptionState = $this->answerOptionState($ipadInstance, $selectedWorkshops);
+        $workshopRows = $this->workshopRows($ipadInstance);
+        $selectedWorkshops = $this->selectedWorkshopNames($ipadInstance, $workshopRows);
+        $workshops = $this->workshopCatalog($ipadInstance, $selectedWorkshops);
+        $answerOptionState = $this->answerOptionState($workshopRows, $selectedWorkshops);
         $createdInstance = null;
 
         return view('ipad-instances.form', compact(
             'ipadInstance',
             'selectedWorkshops',
             'workshops',
+            'workshopRows',
             'answerOptionState',
             'createdInstance',
         ));
@@ -134,7 +138,7 @@ class IpadInstanceController extends Controller
 
     public function update(Request $request, IpadInstance $ipadInstance): RedirectResponse
     {
-        $data = $this->validatedInstance($request);
+        $data = $this->validatedInstance($request, $ipadInstance);
 
         try {
             DB::transaction(function () use ($data, $ipadInstance): void {
@@ -152,7 +156,7 @@ class IpadInstanceController extends Controller
                 }
 
                 $ipadInstance->update($attributes);
-                $this->syncWorkshops($ipadInstance, $data['workshops'], $data['answer_options'] ?? []);
+                $this->syncWorkshops($ipadInstance, $data['workshops']);
             });
         } catch (ValidationException $exception) {
             throw $exception;
@@ -165,6 +169,12 @@ class IpadInstanceController extends Controller
 
     public function destroy(IpadInstance $ipadInstance): RedirectResponse
     {
+        if ($ipadInstance->responses()->exists()) {
+            return redirect()
+                ->back(fallback: route('ipad-instances.show', $ipadInstance))
+                ->with('error', 'Deze iPad-instantie kan niet worden verwijderd omdat er al antwoorden aan gekoppeld zijn.');
+        }
+
         $ipadInstance->delete();
 
         return redirect()
@@ -174,16 +184,13 @@ class IpadInstanceController extends Controller
 
     public function toggle(Request $request, IpadInstance $ipadInstance): RedirectResponse
     {
-        if ($request->exists('is_active')) {
-            $request->validate([
-                'is_active' => ['boolean'],
-            ], [
-                'is_active.boolean' => 'Geef aan of de instantie actief moet zijn.',
-            ]);
-            $active = $request->boolean('is_active');
-        } else {
-            $active = ! $ipadInstance->is_active;
-        }
+        $request->validate([
+            'is_active' => ['required', 'boolean'],
+        ], [
+            'is_active.required' => 'Geef aan of de instantie actief moet zijn.',
+            'is_active.boolean' => 'Geef aan of de instantie actief moet zijn.',
+        ]);
+        $active = $request->boolean('is_active');
 
         $ipadInstance->update(['is_active' => $active]);
 
@@ -194,17 +201,12 @@ class IpadInstanceController extends Controller
                 : 'De iPad-instantie is gedeactiveerd.');
     }
 
-    private function validatedInstance(Request $request): array
+    private function validatedInstance(Request $request, ?IpadInstance $instance = null): array
     {
-        $merge = [
-            'answer_options' => $this->normalizeAnswerInput($request->input('answer_options')),
-        ];
+        $merge = [];
 
         if (is_array($request->input('workshops'))) {
-            $merge['workshops'] = array_map(
-                fn ($name) => is_string($name) ? trim($name) : $name,
-                $request->input('workshops'),
-            );
+            $merge['workshops'] = $this->normalizeWorkshopInput($request->input('workshops'));
         }
 
         foreach (['header_text', 'question_text'] as $field) {
@@ -224,11 +226,11 @@ class IpadInstanceController extends Controller
             'header_text' => ['sometimes', 'nullable', 'string', 'max:1000'],
             'question_text' => ['sometimes', 'required', 'string', 'max:1000'],
             'workshops' => ['required', 'array', 'min:1', 'max:50'],
-            'workshops.*' => ['required', 'string', 'max:255', 'distinct:ignore_case'],
-            'answer_options' => ['nullable', 'array'],
-            'answer_options.*' => ['array', 'min:2'],
-            'answer_options.*.*.id' => ['nullable', 'integer'],
-            'answer_options.*.*.text' => ['required', 'string', 'max:255'],
+            'workshops.*.id' => ['nullable', 'integer'],
+            'workshops.*.text' => ['required', 'string', 'max:255'],
+            'workshops.*.answer_options' => ['required', 'array', 'min:2'],
+            'workshops.*.answer_options.*.id' => ['nullable', 'integer'],
+            'workshops.*.answer_options.*.text' => ['required', 'string', 'max:255'],
         ], [
             'name.required' => 'Vul een naam in voor de iPad-instantie.',
             'header_text.max' => 'De koptekst mag maximaal 1000 tekens bevatten.',
@@ -237,37 +239,233 @@ class IpadInstanceController extends Controller
             'workshops.required' => 'Selecteer minimaal één workshop.',
             'workshops.min' => 'Selecteer minimaal één workshop.',
             'workshops.max' => 'Een instantie kan maximaal 50 workshops hebben.',
-            'workshops.*.required' => 'Vul een workshopnaam in.',
-            'workshops.*.max' => 'Een workshopnaam mag maximaal 255 tekens bevatten.',
-            'workshops.*.distinct' => 'Een workshop kan maar één keer worden geselecteerd.',
-            'answer_options.*.min' => 'Voeg minimaal twee antwoordopties toe.',
-            'answer_options.*.*.text.required' => 'Vul een antwoordoptie in.',
-            'answer_options.*.*.text.max' => 'Een antwoordoptie mag maximaal 255 tekens bevatten.',
+            'workshops.*.id.integer' => 'Een workshop hoort niet bij deze instantie.',
+            'workshops.*.text.required' => 'Vul een workshopnaam in.',
+            'workshops.*.text.max' => 'Een workshopnaam mag maximaal 255 tekens bevatten.',
+            'workshops.*.answer_options.required' => 'Voeg minimaal twee antwoordopties toe.',
+            'workshops.*.answer_options.min' => 'Voeg minimaal twee antwoordopties toe.',
+            'workshops.*.answer_options.*.id.integer' => 'Een antwoordoptie hoort niet bij deze workshop.',
+            'workshops.*.answer_options.*.text.required' => 'Vul een antwoordoptie in.',
+            'workshops.*.answer_options.*.text.max' => 'Een antwoordoptie mag maximaal 255 tekens bevatten.',
         ]);
 
-        $this->assertDistinctAnswerTexts($data['workshops'], $data['answer_options'] ?? []);
+        $this->assertWorkshopBoundaries($data['workshops'], $instance);
 
         return $data;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $workshops
+     */
+    private function assertWorkshopBoundaries(array $workshops, ?IpadInstance $instance): void
+    {
+        $ownedWorkshops = $instance
+            ? $instance->workshopOptions()->with('answerOptions')->get()->keyBy('id')
+            : collect();
+        $errors = [];
+        $seenTexts = [];
+        $seenWorkshopIds = [];
+
+        foreach ($workshops as $index => $row) {
+            $id = isset($row['id']) && $row['id'] !== '' ? (int) $row['id'] : null;
+            $text = mb_strtolower(trim((string) ($row['text'] ?? '')));
+            $workshop = null;
+
+            if ($text !== '') {
+                if (isset($seenTexts[$text])) {
+                    $errors["workshops.{$index}.text"] = 'Een workshop kan maar één keer worden geselecteerd.';
+                }
+
+                $seenTexts[$text] = true;
+            }
+
+            if ($id) {
+                if (isset($seenWorkshopIds[$id])) {
+                    $errors["workshops.{$index}.id"] = 'Een workshop kan maar één keer worden geselecteerd.';
+                }
+
+                $seenWorkshopIds[$id] = true;
+                $workshop = $ownedWorkshops->get($id);
+
+                if (! $workshop) {
+                    $errors["workshops.{$index}.id"] = 'Een workshop hoort niet bij deze instantie.';
+                }
+            }
+
+            $answers = $row['answer_options'] ?? [];
+
+            if (! is_array($answers)) {
+                continue;
+            }
+
+            $seenAnswers = [];
+            $seenAnswerIds = [];
+            $allowedAnswerIds = $workshop
+                ? $workshop->answerOptions->pluck('id')->map(fn ($answerId) => (int) $answerId)->all()
+                : [];
+
+            foreach ($answers as $answerIndex => $answer) {
+                if (! is_array($answer)) {
+                    continue;
+                }
+
+                $answerText = mb_strtolower(trim((string) ($answer['text'] ?? '')));
+
+                if ($answerText !== '') {
+                    if (isset($seenAnswers[$answerText])) {
+                        $errors["workshops.{$index}.answer_options.{$answerIndex}.text"] = 'Antwoordopties binnen een workshop moeten uniek zijn.';
+                    }
+
+                    $seenAnswers[$answerText] = true;
+                }
+
+                $answerId = isset($answer['id']) && $answer['id'] !== '' ? (int) $answer['id'] : null;
+
+                if (! $answerId) {
+                    continue;
+                }
+
+                if (isset($seenAnswerIds[$answerId]) || ! in_array($answerId, $allowedAnswerIds, true)) {
+                    $errors["workshops.{$index}.answer_options.{$answerIndex}.id"] = 'Een antwoordoptie hoort niet bij deze workshop.';
+                }
+
+                $seenAnswerIds[$answerId] = true;
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    /**
+     * @return list<array<string, mixed>>|mixed
+     */
+    private function normalizeWorkshopInput(mixed $workshops): mixed
+    {
+        if (! is_array($workshops)) {
+            return $workshops;
+        }
+
+        foreach ($workshops as $index => $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            if (array_key_exists('text', $row) && is_string($row['text'])) {
+                $workshops[$index]['text'] = trim($row['text']);
+            }
+
+            if (array_key_exists('id', $row) && ($row['id'] === '' || $row['id'] === null)) {
+                $workshops[$index]['id'] = null;
+            }
+
+            if (! isset($row['answer_options']) || ! is_array($row['answer_options'])) {
+                continue;
+            }
+
+            foreach ($row['answer_options'] as $answerIndex => $answer) {
+                if (! is_array($answer)) {
+                    continue;
+                }
+
+                if (array_key_exists('text', $answer) && is_string($answer['text'])) {
+                    $workshops[$index]['answer_options'][$answerIndex]['text'] = trim($answer['text']);
+                }
+
+                if (array_key_exists('id', $answer) && ($answer['id'] === '' || $answer['id'] === null)) {
+                    $workshops[$index]['answer_options'][$answerIndex]['id'] = null;
+                }
+            }
+        }
+
+        return $workshops;
+    }
+
+    /**
+     * Rows the admin form can render without using the workshop name as an array key.
+     *
+     * @return list<array{id: int|null, text: string, answer_options: list<array{id: int|null, text: string}>}>
+     */
+    private function workshopRows(?IpadInstance $instance): array
+    {
+        $old = old('workshops');
+
+        if (is_array($old) && $this->isStructuredWorkshopList($old)) {
+            return collect($old)->map(function ($row) {
+                $answers = is_array($row['answer_options'] ?? null) ? $row['answer_options'] : [];
+
+                return [
+                    'id' => isset($row['id']) && $row['id'] !== '' ? (int) $row['id'] : null,
+                    'text' => trim((string) ($row['text'] ?? '')),
+                    'answer_options' => collect($answers)->map(fn ($option) => [
+                        'id' => is_array($option) && isset($option['id']) && $option['id'] !== '' ? (int) $option['id'] : null,
+                        'text' => trim((string) (is_array($option) ? ($option['text'] ?? '') : '')),
+                    ])->values()->all(),
+                ];
+            })->values()->all();
+        }
+
+        if (! $instance) {
+            return [];
+        }
+
+        return $instance->workshopOptions->map(fn (WorkshopOption $workshop) => [
+            'id' => $workshop->id,
+            'text' => $workshop->text,
+            'answer_options' => $workshop->answerOptions->map(fn ($option) => [
+                'id' => $option->id,
+                'text' => $option->text,
+            ])->values()->all(),
+        ])->values()->all();
+    }
+
+    /**
+     * @param  list<array{id: int|null, text: string, answer_options: list<array{id: int|null, text: string}>}>  $workshopRows
+     * @return list<string>
+     */
+    private function selectedWorkshopNames(?IpadInstance $instance, array $workshopRows): array
+    {
+        $old = old('workshops');
+
+        if (is_array($old) && ! $this->isStructuredWorkshopList($old)) {
+            return collect($old)
+                ->filter(fn ($name) => is_string($name) && trim($name) !== '')
+                ->map(fn (string $name) => trim($name))
+                ->values()
+                ->all();
+        }
+
+        if ($workshopRows !== []) {
+            return collect($workshopRows)->pluck('text')->filter(fn ($text) => $text !== '')->values()->all();
+        }
+
+        return $instance?->workshopOptions->pluck('text')->all() ?? [];
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $rows
+     */
+    private function isStructuredWorkshopList(array $rows): bool
+    {
+        $first = reset($rows);
+
+        return is_array($first) && (array_key_exists('text', $first) || array_key_exists('answer_options', $first));
     }
 
     /**
      * Preset workshop names plus any names already stored or submitted, so the
      * existing checkbox form can still render custom workshops.
      *
+     * @param  list<string>  $selectedWorkshops
      * @return list<string>
      */
-    private function workshopCatalog(?IpadInstance $instance): array
+    private function workshopCatalog(?IpadInstance $instance, array $selectedWorkshops): array
     {
         $current = $instance?->workshopOptions->pluck('text')->all() ?? [];
-        $submitted = old('workshops', []);
-
-        if (! is_array($submitted)) {
-            $submitted = [];
-        }
-
         $names = [];
 
-        foreach ([...self::WORKSHOPS, ...$current, ...$submitted] as $name) {
+        foreach ([...self::WORKSHOPS, ...$current, ...$selectedWorkshops] as $name) {
             if (! is_string($name)) {
                 continue;
             }
@@ -285,125 +483,67 @@ class IpadInstanceController extends Controller
     }
 
     /**
+     * @param  list<array{id: int|null, text: string, answer_options: list<array{id: int|null, text: string}>}>  $workshopRows
      * @param  list<string>  $selectedWorkshops
      * @return array<string, list<array{id: int|null, text: string, key: string}>>
      */
-    private function answerOptionState(?IpadInstance $instance, array $selectedWorkshops): array
+    private function answerOptionState(array $workshopRows, array $selectedWorkshops): array
     {
-        $old = old('answer_options');
         $state = [];
 
-        if (is_array($old)) {
-            foreach ($old as $workshop => $rows) {
-                if (! is_array($rows)) {
-                    continue;
-                }
-
-                $state[$workshop] = collect($rows)->map(fn ($row) => [
-                    'id' => isset($row['id']) && $row['id'] !== '' ? (int) $row['id'] : null,
-                    'text' => (string) ($row['text'] ?? ''),
-                    'key' => (string) Str::random(8),
-                ])->values()->all();
+        foreach ($workshopRows as $row) {
+            if ($row['text'] === '') {
+                continue;
             }
-        } elseif ($instance) {
-            $state = $instance->workshopOptions->mapWithKeys(fn (WorkshopOption $workshop) => [
-                $workshop->text => $workshop->answerOptions->map(fn ($option) => [
-                    'id' => $option->id,
-                    'text' => $option->text,
-                    'key' => 'option-'.$option->id,
-                ])->values()->all(),
-            ])->all();
+
+            $state[$row['text']] = collect($row['answer_options'])->map(fn ($option) => [
+                'id' => $option['id'],
+                'text' => $option['text'],
+                'key' => $option['id'] ? 'option-'.$option['id'] : (string) Str::random(8),
+            ])->values()->all();
         }
 
         foreach ($selectedWorkshops as $workshop) {
-            if (! isset($state[$workshop]) || $state[$workshop] === []) {
-                $state[$workshop] = collect(self::DEFAULT_ANSWERS)->map(fn (string $text) => [
-                    'id' => null,
-                    'text' => $text,
-                    'key' => (string) Str::random(8),
-                ])->all();
+            if (! is_string($workshop) || (isset($state[$workshop]) && $state[$workshop] !== [])) {
+                continue;
             }
+
+            $state[$workshop] = collect(self::DEFAULT_ANSWERS)->map(fn (string $text) => [
+                'id' => null,
+                'text' => $text,
+                'key' => (string) Str::random(8),
+            ])->all();
         }
 
         return $state;
     }
 
-    private function normalizeAnswerInput(mixed $input): ?array
-    {
-        if (! is_array($input)) {
-            return null;
-        }
-
-        foreach ($input as $workshop => $rows) {
-            if (! is_array($rows)) {
-                continue;
-            }
-
-            foreach ($rows as $index => $row) {
-                if (is_array($row) && (($row['id'] ?? '') === '')) {
-                    $input[$workshop][$index]['id'] = null;
-                }
-            }
-        }
-
-        return $input;
-    }
-
     /**
-     * @param  list<string>  $workshops
-     * @param  array<string, list<array{text?: string}>>  $payload
+     * @param  list<array{id?: int|null, text: string, answer_options: list<array{id?: int|null, text: string}>}>  $workshops
      */
-    private function assertDistinctAnswerTexts(array $workshops, array $payload): void
+    private function syncWorkshops(IpadInstance $instance, array $workshops): void
     {
-        $errors = [];
-
-        foreach (array_keys($payload) as $name) {
-            if (! in_array($name, $workshops, true)) {
-                $errors['answer_options'] = 'Antwoordopties horen bij een geselecteerde workshop.';
-            }
-        }
-
-        foreach ($workshops as $name) {
-            if (! isset($payload[$name]) || ! is_array($payload[$name])) {
-                continue;
-            }
-
-            $seen = [];
-
-            foreach ($payload[$name] as $index => $row) {
-                $text = mb_strtolower(trim((string) ($row['text'] ?? '')));
-
-                if ($text === '') {
-                    continue;
-                }
-
-                if (isset($seen[$text])) {
-                    $errors["answer_options.{$name}.{$index}.text"] = 'Antwoordopties binnen een workshop moeten uniek zijn.';
-                }
-
-                $seen[$text] = true;
-            }
-        }
-
-        if ($errors !== []) {
-            throw ValidationException::withMessages($errors);
-        }
-    }
-
-    /**
-     * @param  list<string>  $names
-     * @param  array<string, list<array{id?: int|null, text: string}>>  $payload
-     */
-    private function syncWorkshops(IpadInstance $instance, array $names, array $payload): void
-    {
-        $existing = $instance->workshopOptions()->with('answerOptions')->get()->keyBy('text');
+        $existing = $instance->workshopOptions()->with('answerOptions')->get()->keyBy('id');
         $keep = [];
 
-        foreach ($names as $name) {
-            $workshop = $existing->get($name) ?? $instance->workshopOptions()->create(['text' => $name]);
+        foreach ($workshops as $index => $row) {
+            $id = isset($row['id']) && $row['id'] !== '' ? (int) $row['id'] : null;
+            $workshop = $id ? $existing->get($id) : null;
+
+            if ($id && ! $workshop) {
+                throw ValidationException::withMessages([
+                    "workshops.{$index}.id" => 'Een workshop hoort niet bij deze instantie.',
+                ]);
+            }
+
+            if ($workshop) {
+                $workshop->update(['text' => $row['text']]);
+            } else {
+                $workshop = $instance->workshopOptions()->create(['text' => $row['text']]);
+            }
+
             $keep[] = $workshop->id;
-            $rows = $payload[$name] ?? $this->defaultAnswerRows();
-            $this->syncAnswerOptions($workshop, $rows);
+            $this->syncAnswerOptions($workshop, $row['answer_options'], $index);
         }
 
         $instance->workshopOptions()->whereNotIn('id', $keep)->get()->each(function (WorkshopOption $workshop): void {
@@ -418,20 +558,9 @@ class IpadInstanceController extends Controller
     }
 
     /**
-     * @return list<array{id: null, text: string}>
-     */
-    private function defaultAnswerRows(): array
-    {
-        return collect(self::DEFAULT_ANSWERS)->map(fn (string $text) => [
-            'id' => null,
-            'text' => $text,
-        ])->all();
-    }
-
-    /**
      * @param  list<array{id?: int|null, text: string}>  $rows
      */
-    private function syncAnswerOptions(WorkshopOption $workshop, array $rows): void
+    private function syncAnswerOptions(WorkshopOption $workshop, array $rows, int $workshopIndex): void
     {
         $kept = [];
 
@@ -444,7 +573,7 @@ class IpadInstanceController extends Controller
 
                 if (! $option) {
                     throw ValidationException::withMessages([
-                        'answer_options' => 'Een antwoordoptie hoort niet bij deze workshop.',
+                        "workshops.{$workshopIndex}.answer_options.{$index}.id" => 'Een antwoordoptie hoort niet bij deze workshop.',
                     ]);
                 }
 
@@ -463,10 +592,10 @@ class IpadInstanceController extends Controller
             $kept[] = $option->id;
         }
 
-        $workshop->answerOptions()->whereNotIn('id', $kept)->get()->each(function ($option): void {
+        $workshop->answerOptions()->whereNotIn('id', $kept)->get()->each(function ($option) use ($workshopIndex): void {
             if ($option->responses()->exists()) {
                 throw ValidationException::withMessages([
-                    'answer_options' => 'De antwoordoptie "'.$option->text.'" kan niet worden verwijderd omdat er al antwoorden aan gekoppeld zijn.',
+                    "workshops.{$workshopIndex}.answer_options" => 'De antwoordoptie "'.$option->text.'" kan niet worden verwijderd omdat er al antwoorden aan gekoppeld zijn.',
                 ]);
             }
 

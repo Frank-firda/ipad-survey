@@ -18,7 +18,26 @@ class IpadSurveyFlowTest extends TestCase
             ->post(route('ipad-instances.store'), [
                 'name' => 'iPad Hoofdingang',
                 'description' => 'Open dag',
-                'workshops' => ['Workshop Techniek', 'Workshop Media & Design'],
+                'workshops' => [
+                    [
+                        'text' => 'Workshop Techniek',
+                        'answer_options' => [
+                            ['text' => 'Zeer ontevreden'],
+                            ['text' => 'Ontevreden'],
+                            ['text' => 'Tevreden'],
+                            ['text' => 'Zeer tevreden'],
+                        ],
+                    ],
+                    [
+                        'text' => 'Workshop Media & Design',
+                        'answer_options' => [
+                            ['text' => 'Zeer ontevreden'],
+                            ['text' => 'Ontevreden'],
+                            ['text' => 'Tevreden'],
+                            ['text' => 'Zeer tevreden'],
+                        ],
+                    ],
+                ],
             ])
             ->assertRedirect(route('ipad-instances.create'));
 

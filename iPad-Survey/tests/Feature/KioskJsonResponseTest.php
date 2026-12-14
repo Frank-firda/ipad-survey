@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\AnswerOption;
 use App\Models\IpadInstance;
+use App\Models\Response;
 use App\Models\WorkshopOption;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class KioskJsonResponseTest extends TestCase
@@ -109,6 +111,61 @@ class KioskJsonResponseTest extends TestCase
             'workshop_option_id' => 1,
             'answer_option_id' => 1,
         ])->assertRedirect(route('home'));
+    }
+
+    public function test_replaying_a_client_uuid_stores_one_response(): void
+    {
+        [$instance, $workshop, $answer] = $this->pairedKiosk();
+        $uuid = '6ba7b810-9dad-11d1-80b4-00c04fd430c8';
+        $payload = [
+            'workshop_option_id' => $workshop->id,
+            'answer_option_id' => $answer->id,
+            'client_uuid' => $uuid,
+        ];
+
+        $this->withHeader('Accept', 'application/json')
+            ->post(route('kiosk.response.store'), $payload)
+            ->assertCreated()
+            ->assertExactJson([
+                'saved' => true,
+                'message' => 'Je antwoord is opgeslagen.',
+            ]);
+
+        $this->post(route('kiosk.response.store'), $payload)
+            ->assertCreated()
+            ->assertJson(['saved' => true]);
+
+        $this->assertSame(1, Response::query()->where('client_uuid', $uuid)->count());
+        $this->assertSame('Tevreden', Response::query()->where('client_uuid', $uuid)->value('answer_text'));
+        $this->assertNotNull($instance->fresh()->last_seen_at);
+
+        $this->flushHeaders()
+            ->post(route('kiosk.response.store'), $payload)
+            ->assertRedirect(route('kiosk.survey'))
+            ->assertSessionHas('response_saved', true);
+
+        $this->assertSame(1, Response::query()->count());
+
+        $this->withHeader('Accept', 'application/json')
+            ->post(route('kiosk.response.store'), [
+                'workshop_option_id' => $workshop->id,
+                'answer_option_id' => $answer->id,
+                'client_uuid' => 'not-a-uuid',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('client_uuid');
+
+        $this->assertSame(1, Response::query()->count());
+    }
+
+    public function test_client_uuid_migration_is_idempotent(): void
+    {
+        $this->assertTrue(Schema::hasColumn('responses', 'client_uuid'));
+
+        $migration = include database_path('migrations/2026_12_14_120000_add_client_uuid_to_responses_table.php');
+        $migration->up();
+
+        $this->assertTrue(Schema::hasColumn('responses', 'client_uuid'));
     }
 
     /**
