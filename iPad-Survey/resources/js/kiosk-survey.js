@@ -660,11 +660,13 @@ export function kioskSurvey(config = {}) {
             body.set('answer_option_id', String(payload.answer_option_id ?? ''));
             body.set('client_uuid', String(payload.id ?? ''));
 
+            if (typeof payload.answered_at === 'string' && payload.answered_at !== '') {
+                body.set('answered_at', payload.answered_at);
+            }
+
             if (token !== '') {
                 body.set('_token', token);
             }
-
-            // answered_at stays on the queued item. The response endpoint does not accept it.
 
             return fetchImpl(url, {
                 method: 'POST',

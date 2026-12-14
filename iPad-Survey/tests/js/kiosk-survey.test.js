@@ -972,7 +972,7 @@ test('HTTP 422 drops the invalid queued answer and continues with the next', asy
     assert.equal(component.sent, false);
 });
 
-test('a queued answer keeps the tap time locally and does not post answered_at', async () => {
+test('answered_at is sent with the original tap time on every attempt', async () => {
     const bodies = [];
     const scheduled = [];
     const { component, storage } = mount({
@@ -982,7 +982,7 @@ test('a queued answer keeps the tap time locally and does not post answered_at',
             return { fn, delay };
         },
         fetch: async (url, init) => {
-            bodies.push(init.body);
+            bodies.push(init);
 
             if (bodies.length === 1) {
                 return {
@@ -1003,12 +1003,15 @@ test('a queued answer keeps the tap time locally and does not post answered_at',
 
     const stored = queued(storage)[0];
     assert.match(stored.answered_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-    assert.equal(bodies[0].has('answered_at'), false);
+    assert.equal(bodies[0].credentials, 'same-origin');
+    assert.equal(bodies[0].body.get('answered_at'), stored.answered_at);
 
     scheduled[0].fn();
     await settle();
 
-    assert.equal(bodies[1].has('answered_at'), false);
+    assert.equal(bodies[1].credentials, 'same-origin');
+    assert.equal(bodies[1].body.get('answered_at'), stored.answered_at);
+    assert.equal(bodies[1].body.get('client_uuid'), bodies[0].body.get('client_uuid'));
     assert.equal(storage.getItem(QUEUE_STORAGE_KEY), null);
 });
 
@@ -1037,7 +1040,11 @@ for (const failure of ['503', '429', 'network']) {
             storage,
             fetch: async (url, init) => {
                 const id = init.body.get('client_uuid');
-                sent.push(id);
+                sent.push({
+                    id,
+                    answeredAt: init.body.get('answered_at'),
+                    credentials: init.credentials,
+                });
 
                 if (id !== 'stuck-answer') {
                     return savedResponse();
@@ -1061,7 +1068,11 @@ for (const failure of ['503', '429', 'network']) {
 
         await component.flushQueue();
 
-        assert.deepEqual(sent, ['stuck-answer', 'next-answer']);
+        assert.deepEqual(sent.map((call) => call.id), ['stuck-answer', 'next-answer']);
+        assert.equal(sent[0].answeredAt, '2026-12-14T12:00:00.000Z');
+        assert.equal(sent[1].answeredAt, '2026-12-14T12:01:00.000Z');
+        assert.equal(sent[0].credentials, 'same-origin');
+        assert.equal(sent[1].credentials, 'same-origin');
         assert.equal(storage.getItem(QUEUE_STORAGE_KEY), null);
         assert.deepEqual(parked(storage), [{
             id: 'stuck-answer',
