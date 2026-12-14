@@ -2,7 +2,19 @@ export const CONFIRMATION_MS = 1000;
 
 export const QUEUE_STORAGE_KEY = 'kiosk-survey.pending-responses';
 
+export const CSRF_RELOAD_KEY = 'kiosk-survey.csrf-reload';
+
+export const RETRY_BASE_MS = 1000;
+
+export const RETRY_MAX_MS = 30000;
+
 export const OFFLINE_NOTICE = 'Je antwoord is nog niet verzonden. Het is bewaard op dit apparaat en wordt automatisch verstuurd zodra de verbinding terug is.';
+
+export const UNPAIRED_NOTICE = 'Deze iPad is niet gekoppeld of niet actief.';
+
+export const INVALID_NOTICE = 'Dit antwoord is niet geldig en is niet bewaard.';
+
+export const CSRF_NOTICE = 'De sessie is verlopen. Vernieuw de pagina om verder te gaan.';
 
 const STORAGE_PROBE_KEY = '__kiosk_survey_probe__';
 
@@ -65,25 +77,109 @@ export function applyChoice(current, choice, answers) {
     };
 }
 
-export function isSuccessfulResponse(response) {
-    if (!response || typeof response !== 'object') {
+export function retryDelayMs(attempts, retryAfter) {
+    const fromHeader = retryAfterToMs(retryAfter);
+
+    if (fromHeader !== null) {
+        return fromHeader;
+    }
+
+    const step = Math.max(1, Number(attempts) || 1);
+    const delay = RETRY_BASE_MS * (2 ** (step - 1));
+
+    return Math.min(RETRY_MAX_MS, delay);
+}
+
+function retryAfterToMs(retryAfter) {
+    if (retryAfter === undefined || retryAfter === null || String(retryAfter).trim() === '') {
+        return null;
+    }
+
+    const text = String(retryAfter).trim();
+    const seconds = Number(text);
+
+    if (Number.isFinite(seconds) && /^[0-9]+(?:\.[0-9]+)?$/.test(text)) {
+        return Math.max(0, seconds * 1000);
+    }
+
+    const when = Date.parse(text);
+
+    if (Number.isFinite(when)) {
+        return Math.max(0, when - Date.now());
+    }
+
+    return null;
+}
+
+async function readJsonBody(response) {
+    if (!response || typeof response.json !== 'function') {
+        return null;
+    }
+
+    try {
+        const body = await response.json();
+
+        return body && typeof body === 'object' ? body : null;
+    } catch {
+        return null;
+    }
+}
+
+export async function responseWasSaved(response) {
+    if (!response || Number(response.status) !== 201) {
         return false;
     }
 
+    const body = await readJsonBody(response);
+
+    return body?.saved === true;
+}
+
+export async function classifyResponse(response) {
+    if (!response) {
+        return { kind: 'retry' };
+    }
+
     const status = Number(response.status);
+    const body = await readJsonBody(response);
 
-    if (response.ok === true) {
-        return true;
+    if (status === 201 && body?.saved === true) {
+        return { kind: 'saved', body };
     }
 
-    if (Number.isFinite(status) && status >= 200 && status < 400) {
-        return true;
+    if (status === 422) {
+        return { kind: 'drop', body };
     }
 
-    return response.redirected === true
-        && Number.isFinite(status)
-        && status >= 200
-        && status < 300;
+    if (status === 419) {
+        return { kind: 'reload', body };
+    }
+
+    if (status === 409) {
+        return { kind: 'unpaired', body };
+    }
+
+    return {
+        kind: 'retry',
+        body,
+        retryAfter: headerValue(response, 'retry-after'),
+    };
+}
+
+function headerValue(response, name) {
+    const headers = response?.headers;
+
+    if (!headers) {
+        return null;
+    }
+
+    if (typeof headers.get === 'function') {
+        return headers.get(name) ?? headers.get(name.toLowerCase()) ?? null;
+    }
+
+    const folded = name.toLowerCase();
+
+    return headers[name] ?? headers[folded] ?? headers['Retry-After'] ?? null;
 }
 
 function createId() {
@@ -111,10 +207,42 @@ export function kioskSurvey(config = {}) {
         ? config.fetch
         : (...args) => globalThis.fetch(...args);
     const configuredStorage = config.storage;
+    const configuredSession = config.sessionStorage;
+    const reloadImpl = typeof config.reload === 'function'
+        ? config.reload
+        : () => {
+            if (typeof window !== 'undefined' && window.location?.reload) {
+                window.location.reload();
+            }
+        };
+    const assignImpl = typeof config.assign === 'function'
+        ? config.assign
+        : (url) => {
+            if (typeof window !== 'undefined' && window.location?.assign) {
+                window.location.assign(url);
+            }
+        };
+    const scheduleImpl = typeof config.schedule === 'function'
+        ? config.schedule
+        : (fn, delay) => {
+            const timer = setTimeout(fn, delay);
+            timer.unref?.();
+
+            return timer;
+        };
+    const clearTimerImpl = typeof config.clearTimer === 'function'
+        ? config.clearTimer
+        : (timer) => {
+            clearTimeout(timer);
+        };
     let resolvedStorage;
     let storageResolved = false;
+    let resolvedSession;
+    let sessionResolved = false;
     let flushPromise = null;
+    let retryTimer = null;
     let onOnline = null;
+    let reloadArmed = false;
 
     function storage() {
         if (storageResolved) {
@@ -145,6 +273,37 @@ export function kioskSurvey(config = {}) {
         }
 
         return resolvedStorage;
+    }
+
+    function sessionStore() {
+        if (sessionResolved) {
+            return resolvedSession;
+        }
+
+        sessionResolved = true;
+
+        if (configuredSession !== undefined) {
+            resolvedSession = configuredSession;
+
+            return resolvedSession;
+        }
+
+        try {
+            if (typeof sessionStorage === 'undefined') {
+                resolvedSession = null;
+
+                return null;
+            }
+
+            const probe = '__kiosk_session_probe__';
+            sessionStorage.setItem(probe, '1');
+            sessionStorage.removeItem(probe);
+            resolvedSession = sessionStorage;
+        } catch {
+            resolvedSession = null;
+        }
+
+        return resolvedSession;
     }
 
     function readQueue() {
@@ -194,13 +353,14 @@ export function kioskSurvey(config = {}) {
 
     function enqueue(payload) {
         const item = {
-            id: createId(),
+            id: String(payload.id || createId()),
             workshop_option_id: String(payload.workshop_option_id ?? ''),
             answer_option_id: String(payload.answer_option_id ?? ''),
+            attempts: Number(payload.attempts) || 0,
         };
 
         try {
-            const queue = readQueue();
+            const queue = readQueue().filter((existing) => existing.id !== item.id);
             queue.push(item);
             writeQueue(queue);
         } catch {
@@ -215,6 +375,42 @@ export function kioskSurvey(config = {}) {
             writeQueue(readQueue().filter((item) => item.id !== id));
         } catch {
             // Leave the item queued. The next flush can try again.
+        }
+    }
+
+    function bumpAttempts(id) {
+        try {
+            let attempts = 1;
+            const next = readQueue().map((item) => {
+                if (item.id !== id) {
+                    return item;
+                }
+
+                attempts = (Number(item.attempts) || 0) + 1;
+
+                return { ...item, attempts };
+            });
+            writeQueue(next);
+
+            return attempts;
+        } catch {
+            return 1;
+        }
+    }
+
+    function clearReloadGuard() {
+        reloadArmed = false;
+
+        try {
+            sessionStore()?.removeItem(CSRF_RELOAD_KEY);
+        } catch {
+            // A later 419 still has the in-memory guard on this page.
+        }
+    }
+
+    function clearOfflineNotice() {
+        if (this.notice === OFFLINE_NOTICE && readQueue().length === 0) {
+            this.notice = '';
         }
     }
 
@@ -244,6 +440,7 @@ export function kioskSurvey(config = {}) {
             }
 
             onOnline = null;
+            this.cancelRetry();
         },
         scheduleConfirmationClear() {
             setTimeout(() => {
@@ -256,6 +453,7 @@ export function kioskSurvey(config = {}) {
             }
 
             onOnline = () => {
+                this.cancelRetry();
                 this.flushQueue();
             };
             window.addEventListener('online', onOnline);
@@ -267,6 +465,71 @@ export function kioskSurvey(config = {}) {
             if (queued && browserOffline) {
                 this.notice = OFFLINE_NOTICE;
             }
+        },
+        cancelRetry() {
+            if (retryTimer === null) {
+                return;
+            }
+
+            const pending = retryTimer;
+            retryTimer = null;
+
+            try {
+                clearTimerImpl(pending);
+            } catch {
+                // The flag is already clear, so the next flush can run.
+            }
+        },
+        scheduleRetry(delay) {
+            if (retryTimer !== null) {
+                return;
+            }
+
+            const wait = Math.max(0, Number(delay) || 0);
+            const timer = scheduleImpl(() => {
+                if (retryTimer === timer) {
+                    retryTimer = null;
+                }
+
+                this.flushQueue();
+            }, wait);
+            retryTimer = timer ?? true;
+        },
+        requestReload() {
+            const store = sessionStore();
+            let already = false;
+
+            try {
+                already = store?.getItem(CSRF_RELOAD_KEY) === '1';
+            } catch {
+                already = reloadArmed;
+            }
+
+            if (already) {
+                this.notice = CSRF_NOTICE;
+
+                return false;
+            }
+
+            try {
+                store?.setItem(CSRF_RELOAD_KEY, '1');
+            } catch {
+                // The in-memory flag still stops a second reload on this page.
+            }
+
+            if (reloadArmed) {
+                this.notice = CSRF_NOTICE;
+
+                return false;
+            }
+
+            reloadArmed = true;
+            reloadImpl();
+
+            return true;
+        },
+        goHome() {
+            assignImpl('/');
         },
         csrfToken() {
             const fromForm = this.$refs?.form?.elements?._token?.value;
@@ -314,6 +577,7 @@ export function kioskSurvey(config = {}) {
             const body = new URLSearchParams();
             body.set('workshop_option_id', String(payload.workshop_option_id ?? ''));
             body.set('answer_option_id', String(payload.answer_option_id ?? ''));
+            body.set('client_uuid', String(payload.id ?? ''));
 
             if (token !== '') {
                 body.set('_token', token);
@@ -331,8 +595,13 @@ export function kioskSurvey(config = {}) {
             });
         },
         rememberFailure(payload) {
-            enqueue(payload);
+            const item = enqueue(payload);
             this.notice = OFFLINE_NOTICE;
+            this.resetChoice();
+
+            return item;
+        },
+        resetChoice() {
             this.sending = false;
             this.workshopId = '';
             this.ratingText = '';
@@ -342,43 +611,101 @@ export function kioskSurvey(config = {}) {
         finishSuccess() {
             this.sent = true;
             this.notice = readQueue().length > 0 ? OFFLINE_NOTICE : '';
-            this.workshopId = '';
-            this.ratingText = '';
-            this.answerId = '';
-            this.message = '';
-            this.sending = false;
+            this.resetChoice();
             this.scheduleConfirmationClear();
         },
+        async settle(item, outcome, fromQueue) {
+            if (outcome.kind === 'saved') {
+                if (fromQueue) {
+                    removeQueued(item.id);
+                }
+
+                clearReloadGuard();
+
+                if (!fromQueue) {
+                    this.finishSuccess();
+                    await this.flushQueue();
+                } else {
+                    clearOfflineNotice.call(this);
+                }
+
+                return;
+            }
+
+            if (outcome.kind === 'drop') {
+                if (fromQueue) {
+                    removeQueued(item.id);
+                    clearOfflineNotice.call(this);
+                } else {
+                    this.notice = INVALID_NOTICE;
+                    this.resetChoice();
+                }
+
+                return;
+            }
+
+            if (outcome.kind === 'unpaired') {
+                if (!fromQueue) {
+                    enqueue(item);
+                    this.resetChoice();
+                }
+
+                this.notice = UNPAIRED_NOTICE;
+                this.sending = false;
+                this.goHome();
+
+                return;
+            }
+
+            if (outcome.kind === 'reload') {
+                if (!fromQueue) {
+                    enqueue(item);
+                    this.resetChoice();
+                }
+
+                this.notice = OFFLINE_NOTICE;
+                this.sending = false;
+                this.requestReload();
+
+                return;
+            }
+
+            const attempts = fromQueue
+                ? bumpAttempts(item.id)
+                : (enqueue({ ...item, attempts: 1 }), 1);
+            this.notice = OFFLINE_NOTICE;
+
+            if (!fromQueue) {
+                this.resetChoice();
+            }
+
+            this.scheduleRetry(retryDelayMs(attempts, outcome.retryAfter));
+        },
         async submitCurrent() {
-            const payload = {
+            const item = {
+                id: createId(),
                 workshop_option_id: this.workshopId,
                 answer_option_id: this.answerId,
+                attempts: 0,
             };
             this.syncForm();
 
+            let outcome;
+
             try {
-                const response = await this.sendPayload(payload);
-
-                if (!isSuccessfulResponse(response)) {
-                    this.rememberFailure(payload);
-
-                    return;
-                }
-
-                this.finishSuccess();
-                await this.flushQueue();
+                outcome = await classifyResponse(await this.sendPayload(item));
             } catch {
-                this.rememberFailure(payload);
+                outcome = { kind: 'retry' };
             }
+
+            await this.settle(item, outcome, false);
         },
         async drainQueue() {
-            const seen = new Set();
-
             for (;;) {
                 let next;
 
                 try {
-                    next = readQueue().find((item) => item?.id && !seen.has(item.id));
+                    next = readQueue()[0];
                 } catch {
                     this.notice = OFFLINE_NOTICE;
 
@@ -386,33 +713,37 @@ export function kioskSurvey(config = {}) {
                 }
 
                 if (!next) {
-                    this.notice = readQueue().length > 0 ? OFFLINE_NOTICE : '';
+                    clearOfflineNotice.call(this);
 
                     return;
                 }
 
-                seen.add(next.id);
+                let outcome;
 
                 try {
-                    const response = await this.sendPayload(next);
-
-                    if (!isSuccessfulResponse(response)) {
-                        this.notice = OFFLINE_NOTICE;
-
-                        return;
-                    }
+                    outcome = await classifyResponse(await this.sendPayload(next));
                 } catch {
-                    this.notice = OFFLINE_NOTICE;
-
-                    return;
+                    outcome = { kind: 'retry' };
                 }
 
-                removeQueued(next.id);
+                if (outcome.kind === 'saved' || outcome.kind === 'drop') {
+                    await this.settle(next, outcome, true);
+
+                    continue;
+                }
+
+                await this.settle(next, outcome, true);
+
+                return;
             }
         },
         flushQueue() {
             if (flushPromise) {
                 return flushPromise;
+            }
+
+            if (retryTimer !== null) {
+                return Promise.resolve();
             }
 
             let markDone;
