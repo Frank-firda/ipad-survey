@@ -4,7 +4,10 @@ import {
     CONFIRMATION_MS,
     CSRF_RELOAD_KEY,
     INVALID_NOTICE,
+    MAX_ATTEMPTS,
     OFFLINE_NOTICE,
+    PARKED_NOTICE,
+    PARKED_STORAGE_KEY,
     QUEUE_STORAGE_KEY,
     RETRY_MAX_MS,
     UNPAIRED_NOTICE,
@@ -102,6 +105,12 @@ function mount(extra = {}) {
 
 function queued(storage) {
     const raw = storage.getItem(QUEUE_STORAGE_KEY);
+
+    return raw ? JSON.parse(raw) : [];
+}
+
+function parked(storage) {
+    const raw = storage.getItem(PARKED_STORAGE_KEY);
 
     return raw ? JSON.parse(raw) : [];
 }
@@ -342,9 +351,16 @@ test('a saved answer keeps the checkmark up for one second', async () => {
     }
 });
 
-test('only HTTP 201 with saved true counts as a stored answer', async () => {
+test('HTTP 200 or 201 counts as stored only when saved is true and the response is not a redirect', async () => {
     assert.equal(await responseWasSaved({
         status: 201,
+        async json() {
+            return { saved: true };
+        },
+    }), true);
+    assert.equal(await responseWasSaved({
+        status: 200,
+        redirected: false,
         async json() {
             return { saved: true };
         },
@@ -419,8 +435,31 @@ test('a 201 response with saved true stores the answer', async () => {
     assert.equal(storage.getItem(QUEUE_STORAGE_KEY), null);
 });
 
+test('a 200 response with saved true stores the answer', async () => {
+    const { component, storage } = mount({
+        fetch: async () => ({
+            status: 200,
+            ok: true,
+            redirected: false,
+            async json() {
+                return { saved: true };
+            },
+        }),
+    });
+
+    component.chooseWorkshop('1');
+    component.chooseRating('Tevreden');
+    await component.pending;
+
+    assert.equal(component.sent, true);
+    assert.equal(component.notice, '');
+    assert.equal(storage.getItem(QUEUE_STORAGE_KEY), null);
+    assert.equal(storage.getItem(PARKED_STORAGE_KEY), null);
+});
+
 for (const response of [
-    { status: 200, ok: true, redirected: false, async json() { return { saved: true }; } },
+    { status: 200, ok: true, redirected: false, async json() { return { saved: false }; } },
+    { status: 200, ok: true, redirected: true, async json() { return { saved: true }; } },
     { status: 200, ok: true, redirected: true, async json() { throw new Error('html'); } },
     { status: 302, ok: false, redirected: false, async json() { return { saved: true }; } },
     { status: 201, ok: true, redirected: false, async json() { return { saved: false }; } },
@@ -932,3 +971,107 @@ test('HTTP 422 drops the invalid queued answer and continues with the next', asy
     assert.equal(component.notice, '');
     assert.equal(component.sent, false);
 });
+
+test('a queued answer keeps the tap time locally and does not post answered_at', async () => {
+    const bodies = [];
+    const scheduled = [];
+    const { component, storage } = mount({
+        schedule(fn, delay) {
+            scheduled.push({ fn, delay });
+
+            return { fn, delay };
+        },
+        fetch: async (url, init) => {
+            bodies.push(init.body);
+
+            if (bodies.length === 1) {
+                return {
+                    status: 503,
+                    async json() {
+                        return { saved: false };
+                    },
+                };
+            }
+
+            return savedResponse();
+        },
+    });
+
+    component.chooseWorkshop('1');
+    component.chooseRating('Tevreden');
+    await component.pending;
+
+    const stored = queued(storage)[0];
+    assert.match(stored.answered_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    assert.equal(bodies[0].has('answered_at'), false);
+
+    scheduled[0].fn();
+    await settle();
+
+    assert.equal(bodies[1].has('answered_at'), false);
+    assert.equal(storage.getItem(QUEUE_STORAGE_KEY), null);
+});
+
+for (const failure of ['503', '429', 'network']) {
+    test(`the 10th ${failure} failure parks the answer and still sends the next one`, async () => {
+        const storage = memoryStorage({
+            [QUEUE_STORAGE_KEY]: JSON.stringify([
+                {
+                    id: 'stuck-answer',
+                    workshop_option_id: '1',
+                    answer_option_id: '10',
+                    attempts: MAX_ATTEMPTS - 1,
+                    answered_at: '2026-12-14T12:00:00.000Z',
+                },
+                {
+                    id: 'next-answer',
+                    workshop_option_id: '2',
+                    answer_option_id: '21',
+                    attempts: 0,
+                    answered_at: '2026-12-14T12:01:00.000Z',
+                },
+            ]),
+        });
+        const sent = [];
+        const { component } = mount({
+            storage,
+            fetch: async (url, init) => {
+                const id = init.body.get('client_uuid');
+                sent.push(id);
+
+                if (id !== 'stuck-answer') {
+                    return savedResponse();
+                }
+
+                if (failure === 'network') {
+                    throw new TypeError('Failed to fetch');
+                }
+
+                return {
+                    status: Number(failure),
+                    headers: failure === '429'
+                        ? { get: () => '1' }
+                        : undefined,
+                    async json() {
+                        return { saved: false };
+                    },
+                };
+            },
+        });
+
+        await component.flushQueue();
+
+        assert.deepEqual(sent, ['stuck-answer', 'next-answer']);
+        assert.equal(storage.getItem(QUEUE_STORAGE_KEY), null);
+        assert.deepEqual(parked(storage), [{
+            id: 'stuck-answer',
+            workshop_option_id: '1',
+            answer_option_id: '10',
+            attempts: MAX_ATTEMPTS,
+            answered_at: '2026-12-14T12:00:00.000Z',
+        }]);
+        assert.equal(component.notice, PARKED_NOTICE);
+        assert.match(component.notice, /nog niet verzonden/);
+        assert.equal(component.sent, false);
+    });
+}
