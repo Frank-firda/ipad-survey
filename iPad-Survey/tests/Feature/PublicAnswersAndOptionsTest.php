@@ -19,9 +19,12 @@ class PublicAnswersAndOptionsTest extends TestCase
             ->assertRedirect(route('ipad-instances.index'));
     }
 
-    public function test_login_page_links_to_registration(): void
+    public function test_login_page_does_not_link_to_registration(): void
     {
-        $this->get(route('login'))->assertOk()->assertSee('Account aanmaken');
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertDontSee('Account aanmaken')
+            ->assertDontSee(route('register'), false);
     }
 
     public function test_public_answers_are_limited_to_the_pairing_code(): void
@@ -86,15 +89,20 @@ class PublicAnswersAndOptionsTest extends TestCase
 
         $this->actingAs($admin)->post(route('ipad-instances.store'), [
             'name' => 'iPad Hoofdingang',
-            'workshops' => ['Workshop Techniek', 'Workshop Media & Design'],
-            'answer_options' => [
-                'Workshop Techniek' => [
-                    ['text' => 'Neutraal'],
-                    ['text' => 'Goed'],
+            'workshops' => [
+                [
+                    'text' => 'Workshop Techniek',
+                    'answer_options' => [
+                        ['text' => 'Neutraal'],
+                        ['text' => 'Goed'],
+                    ],
                 ],
-                'Workshop Media & Design' => [
-                    ['text' => 'Slecht'],
-                    ['text' => 'Uitstekend'],
+                [
+                    'text' => 'Workshop Media & Design',
+                    'answer_options' => [
+                        ['text' => 'Slecht'],
+                        ['text' => 'Uitstekend'],
+                    ],
                 ],
             ],
         ])->assertRedirect(route('ipad-instances.create'));
@@ -115,18 +123,25 @@ class PublicAnswersAndOptionsTest extends TestCase
 
         $this->put(route('ipad-instances.update', $instance), [
             'name' => 'iPad Hoofdingang',
-            'workshops' => ['Workshop Techniek', 'Workshop Media & Design'],
-            'answer_options' => [
-                'Workshop Techniek' => [
-                    ['id' => $techniek->answerOptions->last()->id, 'text' => 'Goed'],
-                    ['text' => 'Prima'],
+            'workshops' => [
+                [
+                    'id' => $techniek->id,
+                    'text' => 'Workshop Techniek',
+                    'answer_options' => [
+                        ['id' => $techniek->answerOptions->last()->id, 'text' => 'Goed'],
+                        ['text' => 'Prima'],
+                    ],
                 ],
-                'Workshop Media & Design' => [
-                    ['id' => $media->answerOptions[0]->id, 'text' => 'Slecht'],
-                    ['id' => $media->answerOptions[1]->id, 'text' => 'Uitstekend'],
+                [
+                    'id' => $media->id,
+                    'text' => 'Workshop Media & Design',
+                    'answer_options' => [
+                        ['id' => $media->answerOptions[0]->id, 'text' => 'Slecht'],
+                        ['id' => $media->answerOptions[1]->id, 'text' => 'Uitstekend'],
+                    ],
                 ],
             ],
-        ])->assertSessionHasErrors('answer_options');
+        ])->assertSessionHasErrors('workshops.0.answer_options');
 
         $this->assertDatabaseHas('answer_options', ['id' => $used->id, 'text' => 'Neutraal']);
     }
@@ -171,6 +186,27 @@ class PublicAnswersAndOptionsTest extends TestCase
 
             $this->post(route('kiosk.pair.store'), ['pairing_code' => 'FIR-0000-ZZZZ'])
                 ->assertStatus(429);
+
+            $this->post(route('public.answers.lookup'), ['pairing_code' => 'ONGELDIG'])
+                ->assertSessionHasErrors('pairing_code');
+        } finally {
+            Cache::flush();
+        }
+    }
+
+    public function test_public_results_throttle_does_not_block_pairing(): void
+    {
+        try {
+            for ($attempt = 0; $attempt < 10; $attempt++) {
+                $this->post(route('public.answers.lookup'), ['pairing_code' => 'ONGELDIG'])
+                    ->assertSessionHasErrors('pairing_code');
+            }
+
+            $this->post(route('public.answers.lookup'), ['pairing_code' => 'ONGELDIG'])
+                ->assertStatus(429);
+
+            $this->post(route('kiosk.pair.store'), ['pairing_code' => 'FIR-0000-ZZZZ'])
+                ->assertSessionHasErrors('pairing_code');
         } finally {
             Cache::flush();
         }

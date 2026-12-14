@@ -18,7 +18,26 @@ class IpadSurveyFlowTest extends TestCase
             ->post(route('ipad-instances.store'), [
                 'name' => 'iPad Hoofdingang',
                 'description' => 'Open dag',
-                'workshops' => ['Workshop Techniek', 'Workshop Media & Design'],
+                'workshops' => [
+                    [
+                        'text' => 'Workshop Techniek',
+                        'answer_options' => [
+                            ['text' => 'Zeer ontevreden'],
+                            ['text' => 'Ontevreden'],
+                            ['text' => 'Tevreden'],
+                            ['text' => 'Zeer tevreden'],
+                        ],
+                    ],
+                    [
+                        'text' => 'Workshop Media & Design',
+                        'answer_options' => [
+                            ['text' => 'Zeer ontevreden'],
+                            ['text' => 'Ontevreden'],
+                            ['text' => 'Tevreden'],
+                            ['text' => 'Zeer tevreden'],
+                        ],
+                    ],
+                ],
             ])
             ->assertRedirect(route('ipad-instances.create'));
 
@@ -194,14 +213,19 @@ class IpadSurveyFlowTest extends TestCase
         $this->get(route('ipad-instances.show', $instance))->assertOk();
         $this->get(route('ipad-instances.edit', $instance))->assertOk();
         $this->get(route('responses.index'))->assertOk();
-        $this->get(route('home'))->assertOk()->assertSee('Bekijk antwoorden')->assertSee('Beheer iPads');
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('Koppelcode')
+            ->assertSee('Verbinden')
+            ->assertDontSee('Bekijk antwoorden')
+            ->assertDontSee('Beheer iPads');
         $this->get('/kiosk')->assertNotFound();
         $this->post(route('kiosk.pair.store'), ['pairing_code' => $instance->pairing_code])
             ->assertRedirect(route('kiosk.survey'));
         $this->get(route('kiosk.survey'))->assertOk()->assertSee('Hoe heb je dit ervaren?');
     }
 
-    public function test_answers_can_be_exported_as_a_filtered_csv(): void
+    public function test_answers_can_be_exported_as_a_filtered_spreadsheet(): void
     {
         $instance = IpadInstance::create([
             'name' => 'iPad Hoofdingang',
@@ -222,6 +246,6 @@ class IpadSurveyFlowTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('responses.export', ['instance' => $instance->id]))
             ->assertOk()
-            ->assertDownload('ipad-survey-antwoorden.csv');
+            ->assertDownload('ipad-survey-antwoorden.xlsx');
     }
 }

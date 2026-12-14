@@ -4,16 +4,23 @@ namespace App\Http\Controllers;
 
 use App\Models\IpadInstance;
 use App\Models\Response;
+use App\Support\KioskPairing;
 use App\Support\ResponseDistribution;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Writer\XLSX\Writer;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ResponseController extends Controller
 {
@@ -36,30 +43,16 @@ class ResponseController extends Controller
         return view('responses.index', compact('responses', 'instances', 'filters', 'distributions'));
     }
 
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request): BinaryFileResponse
     {
         $filters = $this->validatedFilters($request);
         $responses = $this->filteredResponses($filters)->get();
 
-        return response()->streamDownload(function () use ($responses): void {
-            $output = fopen('php://output', 'w');
-            fwrite($output, "\xEF\xBB\xBF");
-            fputcsv($output, ['Datum en tijd', 'iPad-instantie', 'Workshop', 'Antwoord', 'Score'], ';');
-
-            foreach ($responses as $response) {
-                fputcsv($output, [
-                    $response->created_at->format('Y-m-d H:i:s'),
-                    $this->spreadsheetCell($response->ipadInstance->name),
-                    $this->spreadsheetCell($response->workshopOption?->text ?? ''),
-                    $this->spreadsheetCell($response->answer_text),
-                    $response->answerOption->value,
-                ], ';');
-            }
-
-            fclose($output);
-        }, 'ipad-survey-antwoorden.csv', [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-        ]);
+        return response()->download(
+            $this->writeXlsx($responses),
+            'ipad-survey-antwoorden.xlsx',
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+        )->deleteFileAfterSend(true);
     }
 
     public function publicForm(): View
@@ -124,6 +117,7 @@ class ResponseController extends Controller
         }
 
         $request->session()->put('kiosk_instance_id', $instance->id);
+        KioskPairing::remember($instance->id);
 
         return redirect()->route('kiosk.survey');
     }
@@ -148,13 +142,20 @@ class ResponseController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): JsonResponse|RedirectResponse
     {
         $instanceId = $request->session()->get('kiosk_instance_id');
         $instance = $instanceId ? IpadInstance::find($instanceId) : null;
 
         if (! $instance || ! $instance->is_active) {
             $request->session()->forget('kiosk_instance_id');
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'saved' => false,
+                    'message' => 'Deze iPad is niet gekoppeld of niet actief.',
+                ], 409);
+            }
 
             return redirect()->route('home');
         }
@@ -163,11 +164,14 @@ class ResponseController extends Controller
         $data = $request->validate([
             'answer_option_id' => ['required', 'integer', 'exists:answer_options,id'],
             'workshop_option_id' => [$workshopRule, 'integer', 'exists:workshop_options,id'],
+            'client_uuid' => ['sometimes', 'nullable', 'uuid'],
+            'answered_at' => ['sometimes', 'nullable'],
         ], [
             'answer_option_id.required' => 'Selecteer een antwoord.',
             'answer_option_id.exists' => 'Dit antwoord is niet geldig. Probeer het opnieuw.',
             'workshop_option_id.required' => 'Selecteer een workshop.',
             'workshop_option_id.exists' => 'Deze workshop is niet geldig. Probeer het opnieuw.',
+            'client_uuid.uuid' => 'De client-uuid is ongeldig.',
         ]);
 
         $workshopOption = isset($data['workshop_option_id'])
@@ -178,33 +182,182 @@ class ResponseController extends Controller
             : null;
 
         if (! $answerOption || (isset($data['workshop_option_id']) && ! $workshopOption)) {
-            return back()
-                ->withInput()
-                ->withErrors(['answer_option_id' => 'De gekozen optie is niet geldig. Probeer het opnieuw.']);
+            throw ValidationException::withMessages([
+                'answer_option_id' => 'De gekozen optie is niet geldig. Probeer het opnieuw.',
+            ]);
         }
 
+        $clientUuid = $data['client_uuid'] ?? null;
+        $answeredAt = $this->resolveAnsweredAt($data['answered_at'] ?? null);
+
         try {
-            DB::transaction(function () use ($instance, $answerOption, $workshopOption): void {
-                $instance->responses()->create([
+            DB::transaction(function () use ($instance, $answerOption, $workshopOption, $clientUuid, $answeredAt): void {
+                $attributes = [
+                    'ipad_instance_id' => $instance->id,
                     'answer_option_id' => $answerOption->id,
                     'workshop_option_id' => $workshopOption?->id,
                     'answer_text' => $answerOption->text,
-                ]);
+                    'created_at' => $answeredAt,
+                ];
 
+                if ($clientUuid) {
+                    $response = Response::query()->firstOrCreate(
+                        ['client_uuid' => $clientUuid],
+                        $attributes,
+                    );
+
+                    if ($response->wasRecentlyCreated) {
+                        $instance->update(['last_seen_at' => now()]);
+                    }
+
+                    return;
+                }
+
+                $instance->responses()->create($attributes);
                 $instance->update(['last_seen_at' => now()]);
             });
+        } catch (UniqueConstraintViolationException $exception) {
+            if (! $clientUuid || ! Response::query()->where('client_uuid', $clientUuid)->exists()) {
+                Log::error('Failed to save a kiosk response.', [
+                    'ipad_instance_id' => $instance->id,
+                    'exception' => $exception,
+                ]);
+
+                $message = 'Je antwoord kon niet worden opgeslagen. Controleer de verbinding en probeer het opnieuw.';
+
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'saved' => false,
+                        'message' => $message,
+                    ], 500);
+                }
+
+                return back()
+                    ->withInput()
+                    ->with('response_error', $message);
+            }
         } catch (QueryException $exception) {
             Log::error('Failed to save a kiosk response.', [
                 'ipad_instance_id' => $instance->id,
                 'exception' => $exception,
             ]);
 
+            $message = 'Je antwoord kon niet worden opgeslagen. Controleer de verbinding en probeer het opnieuw.';
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'saved' => false,
+                    'message' => $message,
+                ], 500);
+            }
+
             return back()
                 ->withInput()
-                ->with('response_error', 'Je antwoord kon niet worden opgeslagen. Controleer de verbinding en probeer het opnieuw.');
+                ->with('response_error', $message);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'saved' => true,
+                'message' => 'Je antwoord is opgeslagen.',
+            ], 201);
         }
 
         return redirect()->route('kiosk.survey')->with('response_saved', true);
+    }
+
+    private function resolveAnsweredAt(mixed $value): Carbon
+    {
+        if ($value === null || $value === '') {
+            return now();
+        }
+
+        if (! is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/', $value) !== 1) {
+            throw ValidationException::withMessages([
+                'answered_at' => 'De tijd van het antwoord is ongeldig.',
+            ]);
+        }
+
+        try {
+            $answeredAt = Carbon::parse($value);
+        } catch (\Throwable) {
+            throw ValidationException::withMessages([
+                'answered_at' => 'De tijd van het antwoord is ongeldig.',
+            ]);
+        }
+
+        if ($answeredAt->greaterThan(now())) {
+            return now();
+        }
+
+        $earliest = now()->copy()->subHours(24);
+
+        if ($answeredAt->lessThan($earliest)) {
+            return $earliest;
+        }
+
+        return $answeredAt;
+    }
+
+    /**
+     * @param  Collection<int, Response>  $responses
+     */
+    private function writeXlsx($responses): string
+    {
+        $temp = tempnam(sys_get_temp_dir(), 'ipad-xlsx-');
+
+        if ($temp === false) {
+            throw new \RuntimeException('Could not create a temporary export file.');
+        }
+
+        $path = $temp.'.xlsx';
+
+        if (! rename($temp, $path)) {
+            @unlink($temp);
+
+            throw new \RuntimeException('Could not create a temporary export file.');
+        }
+
+        $writer = new Writer;
+        $opened = false;
+
+        try {
+            $writer->openToFile($path);
+            $opened = true;
+            $writer->addRow(Row::fromValues([
+                'Datum en tijd',
+                'iPad-instantie',
+                'Workshop',
+                'Antwoord',
+                'Score',
+            ], detectFormulas: false));
+
+            foreach ($responses as $response) {
+                $writer->addRow(Row::fromValues([
+                    $response->created_at->format('Y-m-d H:i:s'),
+                    $this->spreadsheetCell($response->ipadInstance->name),
+                    $this->spreadsheetCell($response->workshopOption?->text ?? ''),
+                    $this->spreadsheetCell($response->answer_text),
+                    $response->answerOption->value,
+                ], detectFormulas: false));
+            }
+
+            $writer->close();
+        } catch (\Throwable $exception) {
+            if ($opened) {
+                try {
+                    $writer->close();
+                } catch (\Throwable) {
+                    // Keep the original export failure.
+                }
+            }
+
+            @unlink($path);
+
+            throw $exception;
+        }
+
+        return $path;
     }
 
     /**

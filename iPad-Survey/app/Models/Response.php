@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Response extends Model
@@ -17,6 +17,7 @@ class Response extends Model
         'answer_option_id',
         'workshop_option_id',
         'answer_text',
+        'client_uuid',
         'created_at',
     ];
 

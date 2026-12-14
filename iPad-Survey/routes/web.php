@@ -10,14 +10,18 @@ Route::get('/', function () {
 })->name('home');
 
 Route::post('/pair', [ResponseController::class, 'pair'])
-    ->middleware('throttle:10,1')
+    ->middleware('throttle:pairing')
     ->name('kiosk.pair.store');
-Route::get('/survey', [ResponseController::class, 'survey'])->name('kiosk.survey');
-Route::post('/survey/response', [ResponseController::class, 'store'])->name('kiosk.response.store');
+Route::get('/survey', [ResponseController::class, 'survey'])
+    ->middleware('kiosk.pairing')
+    ->name('kiosk.survey');
+Route::post('/survey/response', [ResponseController::class, 'store'])
+    ->middleware('kiosk.pairing')
+    ->name('kiosk.response.store');
 
 Route::get('/bekijk-antwoorden', [ResponseController::class, 'publicForm'])->name('public.answers');
 Route::post('/bekijk-antwoorden', [ResponseController::class, 'publicLookup'])
-    ->middleware('throttle:10,1')
+    ->middleware('throttle:public-results')
     ->name('public.answers.lookup');
 Route::get('/bekijk-antwoorden/resultaten', [ResponseController::class, 'publicShow'])->name('public.answers.show');
 Route::post('/bekijk-antwoorden/wissen', [ResponseController::class, 'publicClear'])->name('public.answers.clear');
@@ -28,6 +32,8 @@ Route::get('/dashboard', fn () => redirect()->route('ipad-instances.index'))
 
 Route::middleware('auth')->group(function () {
     Route::get('/ipad-instances/create', [IpadInstanceController::class, 'create'])->name('ipad-instances.create');
+    Route::match(['post', 'patch'], '/ipad-instances/{ipadInstance}/active', [IpadInstanceController::class, 'toggle'])
+        ->name('ipad-instances.toggle');
     Route::resource('ipad-instances', IpadInstanceController::class)
         ->except(['create', 'edit', 'update'])
         ->names('ipad-instances');

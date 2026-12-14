@@ -12,7 +12,15 @@ class IpadInstance extends Model
 {
     use HasFactory;
 
+    public const DEFAULT_PROMPT = 'Aan welke workshop heb je meegedaan?';
+
     const UPDATED_AT = null;
+
+    protected $attributes = [
+        'header_text' => self::DEFAULT_PROMPT,
+        'question_text' => self::DEFAULT_PROMPT,
+        'is_active' => true,
+    ];
 
     protected $fillable = [
         'name',

@@ -32,12 +32,6 @@
             </label>
         </div>
 
-        <div class="mt-4">
-            <a class="rounded-md text-sm text-firda-muted underline underline-offset-2 hover:text-firda-ink focus:outline-none focus:ring-2 focus:ring-firda-primary focus:ring-offset-2" href="{{ route('register') }}">
-                Account aanmaken
-            </a>
-        </div>
-
         <div class="flex items-center justify-end mt-4">
             @if (Route::has('password.request'))
                 <a class="rounded-md text-sm text-firda-muted underline underline-offset-2 hover:text-firda-ink focus:outline-none focus:ring-2 focus:ring-firda-primary focus:ring-offset-2" href="{{ route('password.request') }}">

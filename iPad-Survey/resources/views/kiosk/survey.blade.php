@@ -46,9 +46,16 @@
         @csrf
         <input type="hidden" name="answer_option_id" :value="answerId">
 
-        <header class="flex h-16 shrink-0 items-center justify-center border-b border-[#dcdcdc] bg-white px-6 sm:px-16">
+        @php
+            $kioskHeader = trim((string) $instance->header_text);
+            $kioskQuestion = trim((string) $instance->question_text);
+        @endphp
+        <header class="flex min-h-16 shrink-0 flex-col items-center justify-center gap-1 border-b border-[#dcdcdc] bg-white px-6 py-3 sm:px-16">
+            @if ($kioskHeader !== '' && $kioskHeader !== $kioskQuestion)
+                <p data-kiosk-header class="text-center text-[18px] font-semibold leading-tight tracking-[-0.4px] text-[#242424] sm:text-[22px]">{{ $instance->header_text }}</p>
+            @endif
             <h1 class="text-center text-[28px] font-semibold leading-none tracking-[-1px] text-[#242424] sm:text-[38px]">
-                {{ $instance->question_text ?: 'Aan welke workshop heb je mee gedaan?' }}
+                {{ $instance->question_text ?: 'Aan welke workshop heb je meegedaan?' }}
             </h1>
         </header>
 
@@ -66,6 +73,16 @@
                 {{ $errors->first() ?: session('response_error') }}
             </div>
         @endif
+
+        <div
+            x-cloak
+            x-show="notice"
+            role="alert"
+            aria-live="assertive"
+            aria-atomic="true"
+            class="shrink-0 bg-[#fff2bf] px-6 py-2 text-center text-sm font-semibold text-[#a12c28]"
+            x-text="notice"
+        ></div>
 
         @if ($instance->workshopOptions->isNotEmpty())
             <fieldset class="grid min-h-0 flex-1" style="grid-template-columns: repeat({{ $instance->workshopOptions->count() }}, minmax(0, 1fr));">
