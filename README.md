@@ -109,7 +109,17 @@ npm run build
 php artisan serve
 ```
 
-Als je de fout `Database file at path [...] database.sqlite does not exist` krijgt: maak het lege bestand aan met `New-Item` (of `touch database/database.sqlite` op macOS/Linux) en run daarna opnieuw `php artisan migrate`.
+### Veelvoorkomende fouten
+
+- **`database.sqlite does not exist`** — maak het lege bestand aan met `New-Item` (of `touch database/database.sqlite` op macOS/Linux) en run daarna opnieuw `php artisan migrate`.
+- **`No application encryption key has been specified` / MissingAppKey** — kopieer eerst `.env.example` naar `.env` en vul de sleutel:
+
+```powershell
+copy .env.example .env
+php artisan key:generate
+```
+
+Controleer daarna in `.env` dat `APP_KEY=` begint met `base64:`.
 
 ## 🛠️ Ontwikkeling
 
