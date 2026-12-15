@@ -28,10 +28,10 @@
                 ?? $fallbackColors[(int) round($index * (count($fallbackColors) - 1) / max($count - 1, 1))];
         };
         $kioskPrompts = [
-            'mismatch' => ['role' => 'alert', 'class' => 'bg-[#fff2bf] text-[#a12c28]', 'text' => 'Deze beoordeling hoort niet bij de gekozen workshop. Kies een andere beoordeling.'],
             'need-workshop' => ['role' => 'alert', 'class' => 'bg-[#fff2bf] text-[#a12c28]', 'text' => 'Selecteer een workshop.'],
             'need-rating' => ['role' => 'alert', 'class' => 'bg-[#fff2bf] text-[#a12c28]', 'text' => 'Selecteer een beoordeling.'],
         ];
+        $instanceAnswers = $instance->answerOptions->values();
         $selectedWorkshopId = (string) $kioskState['workshopId'];
     @endphp
 
@@ -110,39 +110,15 @@
                 class="flex min-h-0 flex-1"
                 role="group"
                 aria-label="Beoordeling"
-                x-show="!workshopId"
-                @if ($selectedWorkshopId !== '') style="display: none" @endif
             >
-                @foreach ($idleRatings as $text)
+                @foreach ($instanceAnswers as $option)
                     @include('kiosk.partials.rating-button', [
-                        'text' => $text,
-                        'color' => $colorFor($text, $loop->index, count($idleRatings)),
+                        'text' => $option->text,
+                        'color' => $colorFor($option->text, $loop->index, $instanceAnswers->count()),
                         'first' => $loop->first,
                     ])
                 @endforeach
             </div>
-
-            @foreach ($instance->workshopOptions as $workshop)
-                @php
-                    $workshopAnswers = $workshop->answerOptions->values();
-                    $showWorkshopRatings = $selectedWorkshopId === (string) $workshop->id;
-                @endphp
-                <div
-                    class="flex min-h-0 flex-1"
-                    role="group"
-                    aria-label="Beoordeling"
-                    x-show="workshopId === '{{ $workshop->id }}'"
-                    @unless ($showWorkshopRatings) style="display: none" @endunless
-                >
-                    @foreach ($workshopAnswers as $option)
-                        @include('kiosk.partials.rating-button', [
-                            'text' => $option->text,
-                            'color' => $colorFor($option->text, $loop->index, $workshopAnswers->count()),
-                            'first' => $loop->first,
-                        ])
-                    @endforeach
-                </div>
-            @endforeach
         @endif
     </form>
 

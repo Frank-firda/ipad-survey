@@ -46,8 +46,12 @@ class KioskJsonResponseTest extends TestCase
     public function test_json_submission_reports_validation_and_domain_errors(): void
     {
         [$instance, $workshop, $answer] = $this->pairedKiosk();
-        $other = $instance->workshopOptions()->create(['text' => 'Andere workshop']);
-        $foreign = $other->answerOptions()->create([
+        $otherInstance = IpadInstance::create([
+            'name' => 'Andere instantie',
+            'question_text' => 'Vraag',
+            'pairing_code' => 'FIR-OTHR-0001',
+        ]);
+        $foreign = $otherInstance->answerOptions()->create([
             'value' => 1,
             'text' => 'Slecht',
             'sort_order' => 1,
@@ -179,7 +183,7 @@ class KioskJsonResponseTest extends TestCase
             'pairing_code' => 'FIR-JSON-0001',
         ]);
         $workshop = $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
-        $answer = $workshop->answerOptions()->create([
+        $answer = $instance->answerOptions()->create([
             'value' => 4,
             'text' => 'Tevreden',
             'sort_order' => 1,

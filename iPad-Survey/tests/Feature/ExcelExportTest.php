@@ -16,7 +16,7 @@ class ExcelExportTest extends TestCase
     {
         $instance = $this->makeInstance('iPad Hoofdingang', 'FIR-1111-AAAA');
         $workshop = $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
-        $answer = $workshop->answerOptions()->create([
+        $answer = $instance->answerOptions()->create([
             'value' => 4,
             'text' => 'Tevreden',
             'sort_order' => 1,
@@ -54,7 +54,7 @@ class ExcelExportTest extends TestCase
     {
         $included = $this->makeInstance('iPad Hoofdingang', 'FIR-2222-BBBB');
         $workshop = $included->workshopOptions()->create(['text' => 'Workshop Media']);
-        $answer = $workshop->answerOptions()->create([
+        $answer = $included->answerOptions()->create([
             'value' => 2,
             'text' => 'Neutraal',
             'sort_order' => 1,
@@ -74,7 +74,7 @@ class ExcelExportTest extends TestCase
 
         $other = $this->makeInstance('iPad Aula', 'FIR-3333-CCCC');
         $otherWorkshop = $other->workshopOptions()->create(['text' => 'Workshop Zorg']);
-        $otherAnswer = $otherWorkshop->answerOptions()->create([
+        $otherAnswer = $other->answerOptions()->create([
             'value' => 1,
             'text' => 'Andere iPad',
             'sort_order' => 1,
@@ -104,7 +104,7 @@ class ExcelExportTest extends TestCase
     {
         $instance = $this->makeInstance('=iPad Hoofdingang', 'FIR-4444-DDDD');
         $workshop = $instance->workshopOptions()->create(['text' => '@Workshop']);
-        $answer = $workshop->answerOptions()->create([
+        $answer = $instance->answerOptions()->create([
             'value' => 3,
             'text' => 'Ok',
             'sort_order' => 1,

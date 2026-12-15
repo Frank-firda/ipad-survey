@@ -19,16 +19,11 @@ import {
 
 const DUTCH_NOTICE = 'Je antwoord is nog niet verzonden. Het is bewaard op dit apparaat en wordt automatisch verstuurd zodra de verbinding terug is.';
 
-const answers = {
-    1: [
-        { id: 10, text: 'Tevreden' },
-        { id: 11, text: 'Ontevreden' },
-    ],
-    2: [
-        { id: 20, text: 'Tevreden' },
-        { id: 21, text: 'Slecht' },
-    ],
-};
+const answers = [
+    { id: 10, text: 'Tevreden' },
+    { id: 11, text: 'Ontevreden' },
+    { id: 21, text: 'Slecht' },
+];
 
 function memoryStorage(initial = {}) {
     const map = new Map(Object.entries(initial));
@@ -136,7 +131,7 @@ test('a rating chosen before the workshop submits that workshop’s matching ans
     component.chooseWorkshop('2');
     await component.pending;
 
-    assert.deepEqual(submitted, [{ url: '/kiosk/responses', workshopId: '2', answerId: '20' }]);
+    assert.deepEqual(submitted, [{ url: '/kiosk/responses', workshopId: '2', answerId: '10' }]);
     assert.equal(component.sent, true);
     assert.equal(component.workshopId, '');
     assert.equal(component.ratingText, '');
@@ -174,23 +169,31 @@ test('changing the rating before a workshop keeps the latest rating', () => {
     assert.equal(state.workshopId, '1');
 });
 
-test('a rating that does not belong to the chosen workshop is rejected', async () => {
+test('an unknown rating does not submit until a known option is chosen', async () => {
     const { component, submitted } = mount();
 
-    component.chooseRating('Slecht');
+    component.chooseRating('Onbekend');
     component.chooseWorkshop('1');
 
     assert.deepEqual(submitted, []);
     assert.equal(component.workshopId, '1');
-    assert.equal(component.ratingText, '');
-    assert.equal(component.message, 'mismatch');
-    assert.equal(component.isRatingSelected('Slecht'), false);
-    assert.equal(component.notice, '');
+    assert.equal(component.message, '');
 
     component.chooseRating('Ontevreden');
     await component.pending;
 
     assert.deepEqual(submitted, [{ url: '/kiosk/responses', workshopId: '1', answerId: '11' }]);
+});
+
+test('slecht is valid for every workshop on the instance', async () => {
+    const { component, submitted } = mount();
+
+    component.chooseRating('Slecht');
+    component.chooseWorkshop('1');
+    await component.pending;
+
+    assert.deepEqual(submitted, [{ url: '/kiosk/responses', workshopId: '1', answerId: '21' }]);
+    assert.equal(component.message, '');
 });
 
 test('a second tap does not submit another response while the first is saving', async () => {
@@ -231,7 +234,7 @@ test('one workshop is checked without rewriting its value', async () => {
         sent: false,
         workshopId: '',
         ratingText: 'Tevreden',
-        answers: { 7: [{ id: 70, text: 'Tevreden' }] },
+        answers: [{ id: 70, text: 'Tevreden' }],
         storage: memoryStorage(),
         fetch: async (url, init) => {
             submitted.push({
@@ -313,7 +316,7 @@ test('the confirmation overlay stays up for one second', () => {
             sent: true,
             workshopId: '',
             ratingText: '',
-            answers: {},
+            answers: [],
             storage: memoryStorage(),
         });
         component.$refs = { form: formFor() };

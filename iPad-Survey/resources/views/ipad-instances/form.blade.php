@@ -30,10 +30,15 @@
             return array_values($messages);
         };
         $workshopMessages = $collectErrors('workshops', 'workshops.*');
-        $answerMessages = $collectErrors('workshops.*.answer_options', 'workshops.*.answer_options.*');
+        $answerMessages = $collectErrors('answer_options', 'answer_options.*');
+        $answerOptionRows = array_map(fn ($option) => [
+            ...$option,
+            'key' => isset($option['id']) && $option['id'] ? 'option-'.$option['id'] : \Illuminate\Support\Str::random(8),
+        ], $answerOptionRows);
         $formConfig = [
             'presets' => $presetWorkshops,
             'rows' => $workshopRows,
+            'answerOptions' => $answerOptionRows,
             'previewVisible' => $isEditing || filled(old('name')) || count($workshopRows) > 0,
             'fieldErrors' => $errors->getMessages(),
         ];
@@ -176,7 +181,7 @@
                         </span>
                         <div class="min-w-0 flex-1">
                             <h2 class="text-[16px] font-semibold leading-[22px] text-firda-ink">Antwoordopties</h2>
-                            <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Stel per gekoppelde workshop in welke antwoorden bezoekers kunnen kiezen. Minimaal twee opties per workshop.</p>
+                            <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Stel in welke antwoorden bezoekers kunnen kiezen. Dezelfde opties gelden voor alle gekoppelde workshops. Minimaal twee opties.</p>
                         </div>
                         <span class="text-[11px] font-semibold text-firda-muted">03</span>
                     </div>
@@ -189,39 +194,28 @@
                             </ul>
                         </div>
                     @endif
-                    <div class="flex flex-col gap-6">
-                        <template x-for="(row, index) in submitted" :key="row.key">
-                            <div>
-                                <input type="hidden" :name="`workshops[${index}][id]`" :value="row.id ?? ''">
-                                <input type="hidden" :name="`workshops[${index}][text]`" :value="row.text">
-                                <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-                                    <p class="text-[13px] font-semibold leading-[19px] text-firda-ink" x-text="row.text"></p>
-                                    <button type="button" class="btn-secondary" @click="addOption(row)">+ Optie toevoegen</button>
-                                </div>
-                                <p class="mb-2 text-[13px] font-medium text-firda-danger" x-cloak x-show="textMessage(row) || workshopAnswerMessage(index)" x-text="textMessage(row) || workshopAnswerMessage(index)"></p>
-                                <div class="grid gap-2 lg:grid-cols-2">
-                                    <template x-for="(option, optionIndex) in row.options" :key="option.key">
-                                        <div class="flex flex-wrap items-center gap-1.5">
-                                            <span class="grid h-[34px] w-[23px] shrink-0 place-items-center bg-firda-mist text-[12px] font-semibold text-firda-primary" x-text="optionIndex + 1"></span>
-                                            <input type="hidden" :name="`workshops[${index}][answer_options][${optionIndex}][id]`" :value="option.id ?? ''">
-                                            <input type="text" maxlength="255" required :name="`workshops[${index}][answer_options][${optionIndex}][text]`" x-model="option.text" class="h-[34px] min-w-0 flex-1 px-3" :class="optionMessage(index, optionIndex) ? 'border-firda-danger' : ''" :aria-invalid="optionMessage(index, optionIndex) ? 'true' : 'false'" :aria-label="`Antwoordoptie ${optionIndex + 1} voor ${row.text}`">
-                                            <button type="button" class="grid h-[34px] w-[30px] place-items-center border border-firda-line bg-firda-mist text-firda-primary disabled:opacity-40" @click="moveOption(row, optionIndex, -1)" :disabled="optionIndex === 0" :aria-label="`Verplaats optie ${optionIndex + 1} omhoog`">
-                                                <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 12V4m0 0L4.5 7.5M8 4l3.5 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                            </button>
-                                            <button type="button" class="grid h-[34px] w-[30px] place-items-center border border-firda-stroke bg-white text-firda-primary disabled:opacity-40" @click="moveOption(row, optionIndex, 1)" :disabled="optionIndex === row.options.length - 1" :aria-label="`Verplaats optie ${optionIndex + 1} omlaag`">
-                                                <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 4v8m0 0 3.5-3.5M8 12 4.5 8.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                            </button>
-                                            <button type="button" class="grid h-[34px] w-[30px] place-items-center border border-firda-stroke bg-white text-firda-danger disabled:opacity-40" @click="removeOption(row, optionIndex)" :disabled="row.options.length <= 2" :aria-label="`Verwijder optie ${optionIndex + 1}`">
-                                                <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 4.5h9M6 4.5V3.2h4v1.3M4.5 4.5l.6 8.2h5.8l.6-8.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                            </button>
-                                            <p class="basis-full text-[12px] font-medium text-firda-danger" x-cloak x-show="optionMessage(index, optionIndex)" x-text="optionMessage(index, optionIndex)"></p>
-                                        </div>
-                                    </template>
-                                </div>
+                    <template x-for="(row, index) in submitted" :key="row.key">
+                        <input type="hidden" :name="`workshops[${index}][id]`" :value="row.id ?? ''">
+                        <input type="hidden" :name="`workshops[${index}][text]`" :value="row.text">
+                    </template>
+                    <div class="mb-3 flex flex-wrap items-center justify-end gap-2">
+                        <button type="button" class="btn-secondary" @click="addOption()">+ Optie toevoegen</button>
+                    </div>
+                    <p class="mb-2 text-[13px] font-medium text-firda-danger" x-cloak x-show="answerOptionsMessage()" x-text="answerOptionsMessage()"></p>
+                    <div class="grid gap-2 lg:grid-cols-2">
+                        <template x-for="(option, optionIndex) in options" :key="option.key">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="grid h-[34px] w-[23px] shrink-0 place-items-center bg-firda-mist text-[12px] font-semibold text-firda-primary" x-text="optionIndex + 1"></span>
+                                <input type="hidden" :name="`answer_options[${optionIndex}][id]`" :value="option.id ?? ''">
+                                <input type="text" maxlength="255" required :name="`answer_options[${optionIndex}][text]`" x-model="option.text" class="h-[34px] min-w-0 flex-1 px-3" :class="optionMessage(optionIndex) ? 'border-firda-danger' : ''" :aria-invalid="optionMessage(optionIndex) ? 'true' : 'false'" :aria-label="`Antwoordoptie ${optionIndex + 1}`">
+                                <button type="button" class="grid h-[34px] w-[30px] place-items-center border border-firda-stroke bg-white text-firda-danger disabled:opacity-40" @click="removeOption(optionIndex)" :disabled="options.length <= 2" :aria-label="`Verwijder optie ${optionIndex + 1}`">
+                                    <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 4.5h9M6 4.5V3.2h4v1.3M4.5 4.5l.6 8.2h5.8l.6-8.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                </button>
+                                <p class="basis-full text-[12px] font-medium text-firda-danger" x-cloak x-show="optionMessage(optionIndex)" x-text="optionMessage(optionIndex)"></p>
                             </div>
                         </template>
                     </div>
-                    <p class="mt-3 text-[12px] leading-4 text-firda-muted">Bezoekers zien de opties in de genummerde volgorde, alleen voor de workshop die ze kiezen.</p>
+                    <p class="mt-3 text-[12px] leading-4 text-firda-muted">Bezoekers zien de opties in de genummerde volgorde, bij elke gekoppelde workshop.</p>
                 </section>
 
                 <section class="border-t border-firda-line px-[23px] py-[17px]">

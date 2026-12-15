@@ -28,8 +28,8 @@ export function ratingKey(text) {
     return String(text ?? '').trim().toLocaleLowerCase('nl-NL');
 }
 
-export function findAnswer(answers, workshopId, ratingText) {
-    const options = answers?.[String(workshopId)] ?? [];
+export function findAnswer(answers, ratingText) {
+    const options = Array.isArray(answers) ? answers : [];
     const key = ratingKey(ratingText);
 
     if (key === '') {
@@ -42,7 +42,7 @@ export function findAnswer(answers, workshopId, ratingText) {
 /**
  * A visitor can choose a workshop and a rating in either order.
  * The response is ready to save only when both are present and the rating
- * belongs to the chosen workshop.
+ * is ready to save when both are present.
  */
 export function applyChoice(current, choice, answers) {
     const workshopId = choice.type === 'workshop'
@@ -62,23 +62,13 @@ export function applyChoice(current, choice, answers) {
         };
     }
 
-    const match = findAnswer(answers, workshopId, ratingText);
-
-    if (!match) {
-        return {
-            workshopId,
-            ratingText: '',
-            answerId: '',
-            submit: false,
-            message: 'mismatch',
-        };
-    }
+    const match = findAnswer(answers, ratingText);
 
     return {
         workshopId,
-        ratingText: match.text,
-        answerId: String(match.id),
-        submit: true,
+        ratingText: match?.text ?? ratingText,
+        answerId: match ? String(match.id) : '',
+        submit: Boolean(match),
         message: '',
     };
 }
@@ -497,7 +487,7 @@ export function kioskSurvey(config = {}) {
         notice: '',
         sending: false,
         pending: null,
-        answers: config.answers ?? {},
+        answers: Array.isArray(config.answers) ? config.answers : [],
         action: config.action ? String(config.action) : '',
         init() {
             if (this.sent) {
