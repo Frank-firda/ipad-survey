@@ -87,6 +87,30 @@ De applicatie is bedoeld voor gebruik op iPads tijdens onder andere:
 
 Een stabiele internetverbinding is noodzakelijk om antwoorden naar de back-end te versturen en op te slaan.
 
+## 🛠️ Lokale installatie
+
+De Laravel-app staat in de map `iPad-Survey` en gebruikt SQLite. Het bestand `database/database.sqlite` staat niet in Git; maak het aan vóór je migreert.
+
+```bash
+cd iPad-Survey
+composer setup
+```
+
+Of handmatig (Windows PowerShell):
+
+```powershell
+cd iPad-Survey
+copy .env.example .env
+php artisan key:generate
+New-Item -ItemType File -Path database\database.sqlite -Force
+php artisan migrate
+npm install
+npm run build
+php artisan serve
+```
+
+Als je de fout `Database file at path [...] database.sqlite does not exist` krijgt: maak het lege bestand aan met `New-Item` (of `touch database/database.sqlite` op macOS/Linux) en run daarna opnieuw `php artisan migrate`.
+
 ## 🛠️ Ontwikkeling
 
 Dit project wordt ontwikkeld als onderdeel van de opleiding Software Developer aan Firda Sneek.
