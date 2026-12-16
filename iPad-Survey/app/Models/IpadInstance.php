@@ -6,7 +6,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class IpadInstance extends Model
 {
@@ -45,9 +44,9 @@ class IpadInstance extends Model
         return $this->belongsTo(Department::class);
     }
 
-    public function answerOptions(): HasManyThrough
+    public function answerOptions(): HasMany
     {
-        return $this->hasManyThrough(AnswerOption::class, WorkshopOption::class);
+        return $this->hasMany(AnswerOption::class)->orderBy('sort_order');
     }
 
     public function responses(): HasMany

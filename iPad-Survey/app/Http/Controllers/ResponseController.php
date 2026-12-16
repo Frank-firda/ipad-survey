@@ -126,7 +126,7 @@ class ResponseController extends Controller
     {
         $instanceId = $request->session()->get('kiosk_instance_id');
         $instance = $instanceId
-            ? IpadInstance::with(['workshopOptions.answerOptions'])->find($instanceId)
+            ? IpadInstance::with(['workshopOptions', 'answerOptions'])->find($instanceId)
             : null;
 
         if (! $instance || ! $instance->is_active) {
@@ -138,7 +138,6 @@ class ResponseController extends Controller
         return view('kiosk.survey', [
             'instance' => $instance,
             'kioskState' => $this->kioskState($instance),
-            'idleRatings' => $this->idleRatings($instance),
         ]);
     }
 
@@ -177,9 +176,7 @@ class ResponseController extends Controller
         $workshopOption = isset($data['workshop_option_id'])
             ? $instance->workshopOptions()->find($data['workshop_option_id'])
             : null;
-        $answerOption = $workshopOption
-            ? $workshopOption->answerOptions()->find($data['answer_option_id'])
-            : null;
+        $answerOption = $instance->answerOptions()->find($data['answer_option_id']);
 
         if (! $answerOption || (isset($data['workshop_option_id']) && ! $workshopOption)) {
             throw ValidationException::withMessages([
@@ -365,25 +362,19 @@ class ResponseController extends Controller
      */
     private function kioskState(IpadInstance $instance): array
     {
-        $answers = [];
         $oldAnswerId = (string) old('answer_option_id', '');
         $ratingText = '';
+        $answers = [];
 
-        foreach ($instance->workshopOptions as $workshop) {
-            $options = [];
+        foreach ($instance->answerOptions as $option) {
+            $answers[] = [
+                'id' => $option->id,
+                'text' => $option->text,
+            ];
 
-            foreach ($workshop->answerOptions as $option) {
-                $options[] = [
-                    'id' => $option->id,
-                    'text' => $option->text,
-                ];
-
-                if ($oldAnswerId !== '' && (string) $option->id === $oldAnswerId) {
-                    $ratingText = $option->text;
-                }
+            if ($oldAnswerId !== '' && (string) $option->id === $oldAnswerId) {
+                $ratingText = $option->text;
             }
-
-            $answers[(string) $workshop->id] = $options;
         }
 
         return [
@@ -392,33 +383,6 @@ class ResponseController extends Controller
             'ratingText' => $ratingText,
             'answers' => $answers,
         ];
-    }
-
-    /**
-     * Ratings shown before a workshop is chosen. The same label is listed once,
-     * so a visitor can pick it and then choose any workshop that offers it.
-     *
-     * @return list<string>
-     */
-    private function idleRatings(IpadInstance $instance): array
-    {
-        $ratings = [];
-        $seen = [];
-
-        foreach ($instance->workshopOptions as $workshop) {
-            foreach ($workshop->answerOptions as $option) {
-                $key = mb_strtolower(trim($option->text));
-
-                if ($key === '' || isset($seen[$key])) {
-                    continue;
-                }
-
-                $seen[$key] = true;
-                $ratings[] = $option->text;
-            }
-        }
-
-        return $ratings;
     }
 
     private function instanceFromCode(Request $request): ?IpadInstance

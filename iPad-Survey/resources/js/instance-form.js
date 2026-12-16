@@ -64,25 +64,22 @@ function isStructured(rows) {
 }
 
 /**
- * Admin form state. Answer options live on the workshop row, and the
- * submitted fields are workshops[i][text] plus workshops[i][answer_options][j],
- * so a rename keeps the workshop id and the name is never part of the field name.
+ * Admin form state. Answer options belong to the iPad instance; workshops
+ * submit only id and text via workshops[i][id] and workshops[i][text].
  */
 export function instanceForm(config = {}) {
     const presets = Array.isArray(config.presets) && config.presets.length > 0
         ? config.presets.map((name) => normalize(name)).filter(Boolean)
         : [...PRESET_WORKSHOPS];
     const ids = config.ids && typeof config.ids === 'object' ? config.ids : {};
-    const optionMap = config.options && typeof config.options === 'object' ? config.options : {};
     const selectedList = Array.isArray(config.selected) ? config.selected : [];
     const catalog = Array.isArray(config.workshops) ? config.workshops : [];
 
     const presetIds = {};
-    const presetOptions = {};
     const selectedPresets = [];
     const custom = [];
 
-    const rememberPreset = (name, id, options) => {
+    const rememberPreset = (name, id) => {
         const preset = canonicalPreset(name, presets);
 
         if (! preset) {
@@ -97,14 +94,10 @@ export function instanceForm(config = {}) {
             presetIds[preset] = nullableId(id);
         }
 
-        if (options) {
-            presetOptions[preset] = copyOptionList(options);
-        }
-
         return true;
     };
 
-    const rememberCustom = (name, included, id = null, options = null, allowEmpty = false) => {
+    const rememberCustom = (name, included, id = null, allowEmpty = false) => {
         const trimmed = normalize(name);
 
         if ((trimmed === '' && ! allowEmpty) || canonicalPreset(trimmed, presets)) {
@@ -130,7 +123,6 @@ export function instanceForm(config = {}) {
             id: nullableId(id),
             name: trimmed,
             included: Boolean(included),
-            options: copyOptionList(options),
         });
     };
 
@@ -140,17 +132,14 @@ export function instanceForm(config = {}) {
 
     if (sourceRows) {
         for (const row of sourceRows) {
-            const text = row?.text;
-            const options = Array.isArray(row?.answer_options) ? row.answer_options : null;
-
-            if (! rememberPreset(text, row?.id, options)) {
-                rememberCustom(text, true, row?.id, options, true);
+            if (! rememberPreset(row?.text, row?.id)) {
+                rememberCustom(row?.text, true, row?.id, true);
             }
         }
     } else {
         for (const name of selectedList) {
-            if (! rememberPreset(name, ids[name], optionMap[name])) {
-                rememberCustom(name, true, ids[name], optionMap[name]);
+            if (! rememberPreset(name, ids[name])) {
+                rememberCustom(name, true, ids[name]);
             }
         }
 
@@ -163,17 +152,13 @@ export function instanceForm(config = {}) {
                 continue;
             }
 
-            rememberCustom(name, selectedList.some((selected) => sameName(selected, name)), ids[name], optionMap[name]);
+            rememberCustom(name, selectedList.some((selected) => sameName(selected, name)), ids[name]);
         }
     }
 
     for (const name of presets) {
         if (presetIds[name] == null && ids[name] != null) {
             presetIds[name] = nullableId(ids[name]);
-        }
-
-        if (! presetOptions[name] && Array.isArray(optionMap[name])) {
-            presetOptions[name] = copyOptionList(optionMap[name]);
         }
     }
 
@@ -182,8 +167,8 @@ export function instanceForm(config = {}) {
         presets,
         selectedPresets,
         presetIds,
-        presetOptions,
         custom,
+        options: copyOptionList(config.answerOptions),
         defaults: [...DEFAULT_ANSWERS],
         confirm: false,
         previewVisible: Boolean(config.previewVisible),
@@ -194,6 +179,7 @@ export function instanceForm(config = {}) {
         submitted: [],
 
         init() {
+            this.ensureOptions();
             this.syncSelected();
         },
 
@@ -201,12 +187,10 @@ export function instanceForm(config = {}) {
             const rows = [];
 
             for (const name of this.selectedPresets) {
-                this.ensurePreset(name);
                 rows.push({
                     key: `preset:${name}`,
                     id: this.presetIds[name] ?? null,
                     text: name,
-                    options: this.presetOptions[name],
                 });
             }
 
@@ -217,15 +201,10 @@ export function instanceForm(config = {}) {
                     continue;
                 }
 
-                if (! item.options || item.options.length === 0) {
-                    item.options = blankOptions();
-                }
-
                 rows.push({
                     key: item.key,
                     id: item.id ?? null,
                     text,
-                    options: item.options,
                 });
             }
 
@@ -233,9 +212,9 @@ export function instanceForm(config = {}) {
             this.selected = rows.map((row) => row.text);
         },
 
-        ensurePreset(name) {
-            if (! this.presetOptions[name] || this.presetOptions[name].length === 0) {
-                this.presetOptions[name] = blankOptions();
+        ensureOptions() {
+            if (! this.options || this.options.length === 0) {
+                this.options = blankOptions();
             }
         },
 
@@ -255,10 +234,6 @@ export function instanceForm(config = {}) {
             return Array.isArray(messages) ? (messages[0] ?? '') : '';
         },
 
-        submittedIndexFor(targetKey) {
-            return this.submitted.findIndex((row) => row.key === targetKey);
-        },
-
         textMessage(row) {
             const index = this.submitted.findIndex((item) => item.key === row.key);
 
@@ -269,40 +244,25 @@ export function instanceForm(config = {}) {
             return this.messageFor(`workshops.${index}.text`) || this.messageFor(`workshops.${index}`);
         },
 
-        optionMessage(rowIndex, optionIndex) {
-            return this.messageFor(`workshops.${rowIndex}.answer_options.${optionIndex}.text`);
+        optionMessage(optionIndex) {
+            return this.messageFor(`answer_options.${optionIndex}.text`);
         },
 
-        workshopAnswerMessage(rowIndex) {
-            return this.messageFor(`workshops.${rowIndex}.answer_options`);
+        answerOptionsMessage() {
+            return this.messageFor('answer_options');
         },
 
-        addOption(row) {
-            if (! row.options) {
-                row.options = [];
-            }
-
-            row.options.push({ id: null, text: '', key: makeKey() });
+        addOption() {
+            this.ensureOptions();
+            this.options.push({ id: null, text: '', key: makeKey() });
         },
 
-        removeOption(row, index) {
-            if (! row.options || row.options.length <= 2) {
+        removeOption(index) {
+            if (! this.options || this.options.length <= 2) {
                 return;
             }
 
-            row.options.splice(index, 1);
-        },
-
-        moveOption(row, index, direction) {
-            const next = index + direction;
-            const list = row.options;
-
-            if (! list || next < 0 || next >= list.length) {
-                return;
-            }
-
-            const [item] = list.splice(index, 1);
-            list.splice(next, 0, item);
+            this.options.splice(index, 1);
         },
 
         matchingPreset(name) {
@@ -328,14 +288,6 @@ export function instanceForm(config = {}) {
                 this.selectedPresets.push(preset);
             }
 
-            const destination = this.presetOptions[preset];
-            const destinationSaved = Array.isArray(destination) && destination.some((option) => option?.id);
-
-            if (item.options && ! destinationSaved) {
-                this.presetOptions[preset] = item.options;
-            }
-
-            this.ensurePreset(preset);
             this.custom = this.custom.filter((row) => row.key !== item.key);
             this.workshopNotice = '';
             this.previewVisible = true;
@@ -392,7 +344,6 @@ export function instanceForm(config = {}) {
                     this.selectedPresets.push(preset);
                 }
 
-                this.ensurePreset(preset);
                 this.newWorkshopName = '';
                 this.workshopNotice = '';
                 this.previewVisible = true;
@@ -415,7 +366,6 @@ export function instanceForm(config = {}) {
                 id: null,
                 name,
                 included: true,
-                options: blankOptions(),
             });
             this.newWorkshopName = '';
             this.workshopNotice = '';
@@ -449,11 +399,6 @@ export function instanceForm(config = {}) {
 
             item.name = name;
             item.included = true;
-
-            if (! item.options || item.options.length === 0) {
-                item.options = blankOptions();
-            }
-
             this.workshopNotice = '';
             this.previewVisible = true;
             this.syncSelected();
@@ -477,6 +422,7 @@ export function instanceForm(config = {}) {
         },
     };
 
+    form.ensureOptions();
     form.syncSelected();
 
     return form;

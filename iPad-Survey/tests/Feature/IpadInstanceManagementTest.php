@@ -15,14 +15,14 @@ class IpadInstanceManagementTest extends TestCase
     public function test_admins_can_store_custom_workshop_names(): void
     {
         $this->actingAs(User::factory()->create())
-            ->post(route('ipad-instances.store'), [
-                'name' => 'iPad Hal',
-                'workshops' => [
+            ->post(route('ipad-instances.store'), $this->instancePayload(
+                'iPad Hal',
+                [
                     $this->workshopInput('  Open dag robotica  '),
                     $this->workshopInput('Workshop Techniek'),
                     $this->workshopInput('Eigen keuze'),
                 ],
-            ])
+            ))
             ->assertRedirect(route('ipad-instances.create'))
             ->assertSessionHasNoErrors();
 
@@ -39,23 +39,17 @@ class IpadInstanceManagementTest extends TestCase
         $names = array_map(fn (int $index) => $this->workshopInput('Workshop '.$index), range(1, 6));
 
         $this->actingAs($admin)
-            ->post(route('ipad-instances.store'), [
-                'name' => 'iPad Hal',
-                'workshops' => $names,
-            ])
+            ->post(route('ipad-instances.store'), $this->instancePayload('iPad Hal', $names))
             ->assertRedirect(route('ipad-instances.create'))
             ->assertSessionHasNoErrors();
 
         $this->assertSame(6, IpadInstance::firstOrFail()->workshopOptions()->count());
 
         $this->from(route('ipad-instances.create'))
-            ->post(route('ipad-instances.store'), [
-                'name' => 'iPad Dubbel',
-                'workshops' => [
-                    $this->workshopInput('Robotica'),
-                    $this->workshopInput('robotica'),
-                ],
-            ])
+            ->post(route('ipad-instances.store'), $this->instancePayload('iPad Dubbel', [
+                $this->workshopInput('Robotica'),
+                $this->workshopInput('robotica'),
+            ]))
             ->assertRedirect(route('ipad-instances.create'))
             ->assertSessionHasErrors('workshops.1.text');
 
@@ -63,10 +57,7 @@ class IpadInstanceManagementTest extends TestCase
 
         $tooMany = array_map(fn (int $index) => $this->workshopInput('Naam '.$index), range(1, 51));
         $this->from(route('ipad-instances.create'))
-            ->post(route('ipad-instances.store'), [
-                'name' => 'Te veel',
-                'workshops' => $tooMany,
-            ])
+            ->post(route('ipad-instances.store'), $this->instancePayload('Te veel', $tooMany))
             ->assertSessionHasErrors('workshops');
     }
 
@@ -80,7 +71,7 @@ class IpadInstanceManagementTest extends TestCase
         ]);
         $kept = $instance->workshopOptions()->create(['text' => 'Blijft']);
         $used = $instance->workshopOptions()->create(['text' => 'Heeft antwoorden']);
-        $answer = $used->answerOptions()->create([
+        $answer = $instance->answerOptions()->create([
             'value' => 1,
             'text' => 'Goed',
             'sort_order' => 1,
@@ -93,12 +84,9 @@ class IpadInstanceManagementTest extends TestCase
 
         $this->actingAs($admin)
             ->from(route('ipad-instances.edit', $instance))
-            ->put(route('ipad-instances.update', $instance), [
-                'name' => 'iPad Hal',
-                'workshops' => [
-                    $this->workshopInput('Hernoemd maar teruggedraaid', $kept->id),
-                ],
-            ])
+            ->put(route('ipad-instances.update', $instance), $this->instancePayload('iPad Hal', [
+                $this->workshopInput('Hernoemd maar teruggedraaid', $kept->id),
+            ]))
             ->assertRedirect(route('ipad-instances.edit', $instance))
             ->assertSessionHasErrors('workshops');
 
@@ -106,17 +94,14 @@ class IpadInstanceManagementTest extends TestCase
         $this->assertDatabaseHas('workshop_options', ['id' => $used->id, 'text' => 'Heeft antwoorden']);
         $this->assertDatabaseHas('responses', ['workshop_option_id' => $used->id]);
 
-        $this->put(route('ipad-instances.update', $instance), [
-            'name' => 'iPad Hal',
-            'workshops' => [
-                $this->workshopInput('Blijft', $kept->id),
-                $this->workshopInput('Heeft antwoorden', $used->id, [
-                    ['id' => $answer->id, 'text' => 'Goed'],
-                    ['text' => 'Prima'],
-                ]),
-                $this->workshopInput('Nieuw'),
-            ],
-        ])->assertRedirect(route('ipad-instances.show', $instance));
+        $this->put(route('ipad-instances.update', $instance), $this->instancePayload('iPad Hal', [
+            $this->workshopInput('Blijft', $kept->id),
+            $this->workshopInput('Heeft antwoorden', $used->id),
+            $this->workshopInput('Nieuw'),
+        ], [
+            ['id' => $answer->id, 'text' => 'Goed'],
+            ['text' => 'Prima'],
+        ]))->assertRedirect(route('ipad-instances.show', $instance));
 
         $this->assertDatabaseHas('workshop_options', ['id' => $kept->id]);
         $this->assertDatabaseHas('workshop_options', [
@@ -130,10 +115,9 @@ class IpadInstanceManagementTest extends TestCase
         $admin = User::factory()->create();
 
         $this->actingAs($admin)
-            ->post(route('ipad-instances.store'), [
-                'name' => 'Standaard',
-                'workshops' => [$this->workshopInput('Workshop Techniek')],
-            ])
+            ->post(route('ipad-instances.store'), $this->instancePayload('Standaard', [
+                $this->workshopInput('Workshop Techniek'),
+            ]))
             ->assertRedirect(route('ipad-instances.create'));
 
         $created = IpadInstance::where('name', 'Standaard')->firstOrFail();
@@ -141,24 +125,26 @@ class IpadInstanceManagementTest extends TestCase
         $this->assertSame('Aan welke workshop heb je meegedaan?', $created->question_text);
         $this->assertSame(IpadInstance::DEFAULT_PROMPT, IpadInstance::factory()->make()->question_text);
 
-        $this->post(route('ipad-instances.store'), [
-            'name' => 'Aangepast',
-            'header_text' => 'Welkom bij de open dag',
-            'question_text' => 'Welke workshop bezocht je?',
-            'workshops' => [$this->workshopInput('Workshop Media & Design')],
-        ])->assertSessionHasNoErrors();
+        $this->post(route('ipad-instances.store'), array_merge(
+            $this->instancePayload('Aangepast', [$this->workshopInput('Workshop Media & Design')]),
+            [
+                'header_text' => 'Welkom bij de open dag',
+                'question_text' => 'Welke workshop bezocht je?',
+            ],
+        ))->assertSessionHasNoErrors();
 
         $custom = IpadInstance::where('name', 'Aangepast')->firstOrFail();
         $this->assertSame('Welkom bij de open dag', $custom->header_text);
         $this->assertSame('Welke workshop bezocht je?', $custom->question_text);
 
         $this->from(route('ipad-instances.edit', $custom))
-            ->put(route('ipad-instances.update', $custom), [
-                'name' => 'Aangepast',
-                'header_text' => 'Nieuwe kop',
-                'question_text' => 'Nieuwe vraag?',
-                'workshops' => [$this->workshopInput('Workshop Media & Design')],
-            ])
+            ->put(route('ipad-instances.update', $custom), array_merge(
+                $this->instancePayload('Aangepast', [$this->workshopInput('Workshop Media & Design')]),
+                [
+                    'header_text' => 'Nieuwe kop',
+                    'question_text' => 'Nieuwe vraag?',
+                ],
+            ))
             ->assertRedirect(route('ipad-instances.show', $custom))
             ->assertSessionHasNoErrors();
 
@@ -166,10 +152,10 @@ class IpadInstanceManagementTest extends TestCase
         $this->assertSame('Nieuwe kop', $custom->header_text);
         $this->assertSame('Nieuwe vraag?', $custom->question_text);
 
-        $this->put(route('ipad-instances.update', $custom), [
-            'name' => 'Aangepast hernoemd',
-            'workshops' => [$this->workshopInput('Workshop Media & Design')],
-        ])->assertSessionHasNoErrors();
+        $this->put(route('ipad-instances.update', $custom), $this->instancePayload(
+            'Aangepast hernoemd',
+            [$this->workshopInput('Workshop Media & Design')],
+        ))->assertSessionHasNoErrors();
 
         $custom->refresh();
         $this->assertSame('Aangepast hernoemd', $custom->name);
@@ -177,11 +163,10 @@ class IpadInstanceManagementTest extends TestCase
         $this->assertSame('Nieuwe vraag?', $custom->question_text);
 
         $this->from(route('ipad-instances.edit', $custom))
-            ->put(route('ipad-instances.update', $custom), [
-                'name' => 'Aangepast hernoemd',
-                'question_text' => '',
-                'workshops' => [$this->workshopInput('Workshop Media & Design')],
-            ])
+            ->put(route('ipad-instances.update', $custom), array_merge(
+                $this->instancePayload('Aangepast hernoemd', [$this->workshopInput('Workshop Media & Design')]),
+                ['question_text' => ''],
+            ))
             ->assertSessionHasErrors('question_text');
     }
 
@@ -320,7 +305,7 @@ class IpadInstanceManagementTest extends TestCase
             'pairing_code' => 'FIR-DEL1-0002',
         ]);
         $workshop = $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
-        $answer = $workshop->answerOptions()->create([
+        $answer = $instance->answerOptions()->create([
             'value' => 1,
             'text' => 'Goed',
             'sort_order' => 1,
@@ -367,26 +352,25 @@ class IpadInstanceManagementTest extends TestCase
             'pairing_code' => 'FIR-REN1-0001',
         ]);
         $workshop = $instance->workshopOptions()->create(['text' => 'Oude naam']);
-        $first = $workshop->answerOptions()->create(['value' => 1, 'text' => 'Goed', 'sort_order' => 1]);
-        $second = $workshop->answerOptions()->create(['value' => 2, 'text' => 'Slecht', 'sort_order' => 2]);
+        $first = $instance->answerOptions()->create(['value' => 1, 'text' => 'Goed', 'sort_order' => 1]);
+        $second = $instance->answerOptions()->create(['value' => 2, 'text' => 'Slecht', 'sort_order' => 2]);
 
         $this->actingAs(User::factory()->create())
-            ->put(route('ipad-instances.update', $instance), [
-                'name' => 'iPad Hal',
-                'workshops' => [
-                    $this->workshopInput('Nieuwe naam', $workshop->id, [
-                        ['id' => $first->id, 'text' => 'Goed'],
-                        ['id' => $second->id, 'text' => 'Slecht'],
-                    ]),
+            ->put(route('ipad-instances.update', $instance), $this->instancePayload(
+                'iPad Hal',
+                [$this->workshopInput('Nieuwe naam', $workshop->id)],
+                [
+                    ['id' => $first->id, 'text' => 'Goed'],
+                    ['id' => $second->id, 'text' => 'Slecht'],
                 ],
-            ])
+            ))
             ->assertRedirect(route('ipad-instances.show', $instance))
             ->assertSessionHasNoErrors();
 
         $this->assertSame('Nieuwe naam', $workshop->fresh()->text);
         $this->assertEquals(
             [$first->id, $second->id],
-            $workshop->answerOptions()->orderBy('sort_order')->pluck('id')->all(),
+            $instance->answerOptions()->orderBy('sort_order')->pluck('id')->all(),
         );
     }
 
@@ -395,52 +379,53 @@ class IpadInstanceManagementTest extends TestCase
         $text = 'Workshop [A] en ] extra';
 
         $this->actingAs(User::factory()->create())
-            ->post(route('ipad-instances.store'), [
-                'name' => 'iPad Hal',
-                'workshops' => [$this->workshopInput($text)],
-            ])
+            ->post(route('ipad-instances.store'), $this->instancePayload('iPad Hal', [
+                $this->workshopInput($text),
+            ]))
             ->assertRedirect(route('ipad-instances.create'))
             ->assertSessionHasNoErrors();
 
-        $instance = IpadInstance::with('workshopOptions.answerOptions')->firstOrFail();
+        $instance = IpadInstance::with(['workshopOptions', 'answerOptions'])->firstOrFail();
         $workshop = $instance->workshopOptions->first();
         $this->assertSame($text, $workshop->text);
 
         $this->get(route('ipad-instances.edit', $instance))
             ->assertOk()
-            ->assertViewHas('workshopRows', function ($rows) use ($workshop, $text) {
-                return $rows[0]['id'] === $workshop->id
-                    && $rows[0]['text'] === $text
-                    && count($rows[0]['answer_options']) === 2;
-            })
+            ->assertViewHas('answerOptionRows', fn ($rows) => count($rows) === 2)
             ->assertSee($text, false);
 
-        $this->put(route('ipad-instances.update', $instance), [
-            'name' => 'iPad Hal',
-            'workshops' => [
-                $this->workshopInput($text, $workshop->id, $workshop->answerOptions->map(fn ($option) => [
-                    'id' => $option->id,
-                    'text' => $option->text,
-                ])->all()),
-            ],
-        ])->assertSessionHasNoErrors();
+        $this->put(route('ipad-instances.update', $instance), $this->instancePayload(
+            'iPad Hal',
+            [$this->workshopInput($text, $workshop->id)],
+            $instance->answerOptions->map(fn ($option) => [
+                'id' => $option->id,
+                'text' => $option->text,
+            ])->all(),
+        ))->assertSessionHasNoErrors();
 
         $this->assertSame($text, $workshop->fresh()->text);
     }
 
     /**
-     * @param  list<array{id?: int, text: string}>|null  $answers
-     * @return array{id?: int, text: string, answer_options: list<array{id?: int, text: string}>}
+     * @param  list<array{id?: int, text: string}>  $workshops
+     * @param  list<array{id?: int, text: string}>|null  $answerOptions
+     * @return array{name: string, workshops: list<array{id?: int, text: string}>, answer_options: list<array{id?: int, text: string}>}
      */
-    private function workshopInput(string $text, ?int $id = null, ?array $answers = null): array
+    private function instancePayload(string $name, array $workshops, ?array $answerOptions = null): array
     {
-        $row = [
-            'text' => $text,
-            'answer_options' => $answers ?? [
-                ['text' => 'Ontevreden'],
-                ['text' => 'Tevreden'],
-            ],
+        return [
+            'name' => $name,
+            'workshops' => $workshops,
+            'answer_options' => $answerOptions ?? $this->minAnswerOptionsPayload(),
         ];
+    }
+
+    /**
+     * @return array{id?: int, text: string}
+     */
+    private function workshopInput(string $text, ?int $id = null): array
+    {
+        $row = ['text' => $text];
 
         if ($id !== null) {
             $row['id'] = $id;

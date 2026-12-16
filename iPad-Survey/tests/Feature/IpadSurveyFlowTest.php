@@ -19,29 +19,19 @@ class IpadSurveyFlowTest extends TestCase
                 'name' => 'iPad Hoofdingang',
                 'description' => 'Open dag',
                 'workshops' => [
-                    [
-                        'text' => 'Workshop Techniek',
-                        'answer_options' => [
-                            ['text' => 'Zeer ontevreden'],
-                            ['text' => 'Ontevreden'],
-                            ['text' => 'Tevreden'],
-                            ['text' => 'Zeer tevreden'],
-                        ],
-                    ],
-                    [
-                        'text' => 'Workshop Media & Design',
-                        'answer_options' => [
-                            ['text' => 'Zeer ontevreden'],
-                            ['text' => 'Ontevreden'],
-                            ['text' => 'Tevreden'],
-                            ['text' => 'Zeer tevreden'],
-                        ],
-                    ],
+                    ['text' => 'Workshop Techniek'],
+                    ['text' => 'Workshop Media & Design'],
+                ],
+                'answer_options' => [
+                    ['text' => 'Zeer ontevreden'],
+                    ['text' => 'Ontevreden'],
+                    ['text' => 'Tevreden'],
+                    ['text' => 'Zeer tevreden'],
                 ],
             ])
             ->assertRedirect(route('ipad-instances.create'));
 
-        $instance = IpadInstance::with(['workshopOptions.answerOptions'])->firstOrFail();
+        $instance = IpadInstance::with(['workshopOptions', 'answerOptions'])->firstOrFail();
         $this->get(route('ipad-instances.create'))
             ->assertOk()
             ->assertSee($instance->pairing_code);
@@ -50,14 +40,11 @@ class IpadSurveyFlowTest extends TestCase
         $this->assertSame('Open dag', $instance->description);
         $this->assertMatchesRegularExpression('/^FIR-[A-Z0-9]{4}-[A-Z0-9]{4}$/', $instance->pairing_code);
         $this->assertCount(2, $instance->workshopOptions);
-        $this->assertCount(8, $instance->answerOptions);
-
-        foreach ($instance->workshopOptions as $workshop) {
-            $this->assertSame(
-                ['Zeer ontevreden', 'Ontevreden', 'Tevreden', 'Zeer tevreden'],
-                $workshop->answerOptions->pluck('text')->all(),
-            );
-        }
+        $this->assertCount(4, $instance->answerOptions);
+        $this->assertSame(
+            ['Zeer ontevreden', 'Ontevreden', 'Tevreden', 'Zeer tevreden'],
+            $instance->answerOptions->pluck('text')->all(),
+        );
     }
 
     public function test_instance_creation_requires_a_name_and_at_least_one_workshop(): void
@@ -83,7 +70,7 @@ class IpadSurveyFlowTest extends TestCase
             'ipad_instance_id' => $instance->id,
             'text' => 'Workshop Techniek',
         ]);
-        $answer = $workshop->answerOptions()->create([
+        $answer = $instance->answerOptions()->create([
             'value' => 5,
             'text' => 'Zeer goed',
             'sort_order' => 5,
@@ -126,17 +113,12 @@ class IpadSurveyFlowTest extends TestCase
         ]);
         $techniek = $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
         $media = $instance->workshopOptions()->create(['text' => 'Workshop Media & Design']);
-        $techniekRating = $techniek->answerOptions()->create([
+        $tevreden = $instance->answerOptions()->create([
             'value' => 4,
             'text' => 'Tevreden',
             'sort_order' => 1,
         ]);
-        $mediaRating = $media->answerOptions()->create([
-            'value' => 4,
-            'text' => 'Tevreden',
-            'sort_order' => 1,
-        ]);
-        $media->answerOptions()->create([
+        $instance->answerOptions()->create([
             'value' => 1,
             'text' => 'Slecht',
             'sort_order' => 2,
@@ -154,39 +136,37 @@ class IpadSurveyFlowTest extends TestCase
             ->assertSee('chooseRating')
             ->assertSee('kioskSurvey')
             ->assertDontSee('Selecteer nu de workshop.')
-            ->assertSee('Deze beoordeling hoort niet bij de gekozen workshop. Kies een andere beoordeling.')
             ->assertSee('aria-label="Beoordeling"', false)
             ->assertDontSee('Selecteer eerst een workshop.');
 
         $html = $page->getContent();
         $this->assertMatchesRegularExpression('/<button\b[^>]*type="button"/s', $html);
         $this->assertDoesNotMatchRegularExpression('/<button\b[^>]*type="submit"/s', $html);
-        $this->assertStringContainsString('\u0022id\u0022:'.$techniekRating->id, $html);
-        $this->assertStringContainsString('\u0022id\u0022:'.$mediaRating->id, $html);
+        $this->assertStringContainsString('\u0022id\u0022:'.$tevreden->id, $html);
         $this->assertStringContainsString('\u0022sent\u0022:false', $html);
 
         $this->post(route('kiosk.response.store'), [
             'workshop_option_id' => $techniek->id,
-            'answer_option_id' => $techniekRating->id,
+            'answer_option_id' => $tevreden->id,
         ])->assertRedirect(route('kiosk.survey'))
             ->assertSessionHas('response_saved', true);
 
         $this->post(route('kiosk.response.store'), [
             'workshop_option_id' => $media->id,
-            'answer_option_id' => $mediaRating->id,
+            'answer_option_id' => $tevreden->id,
         ])->assertRedirect(route('kiosk.survey'))
             ->assertSessionHas('response_saved', true);
 
         $this->assertDatabaseHas('responses', [
             'ipad_instance_id' => $instance->id,
             'workshop_option_id' => $techniek->id,
-            'answer_option_id' => $techniekRating->id,
+            'answer_option_id' => $tevreden->id,
             'answer_text' => 'Tevreden',
         ]);
         $this->assertDatabaseHas('responses', [
             'ipad_instance_id' => $instance->id,
             'workshop_option_id' => $media->id,
-            'answer_option_id' => $mediaRating->id,
+            'answer_option_id' => $tevreden->id,
             'answer_text' => 'Tevreden',
         ]);
     }
@@ -199,7 +179,7 @@ class IpadSurveyFlowTest extends TestCase
             'pairing_code' => 'FIR-82K9-PQ4M',
         ]);
         $workshop = $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
-        $workshop->answerOptions()->create([
+        $instance->answerOptions()->create([
             'value' => 5,
             'text' => 'Zeer goed',
             'sort_order' => 5,
@@ -233,7 +213,7 @@ class IpadSurveyFlowTest extends TestCase
             'pairing_code' => 'FIR-82K9-PQ4M',
         ]);
         $workshop = $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
-        $answer = $workshop->answerOptions()->create([
+        $answer = $instance->answerOptions()->create([
             'value' => 5,
             'text' => 'Zeer goed',
             'sort_order' => 5,

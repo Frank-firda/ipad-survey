@@ -46,7 +46,7 @@ class ResponseDistribution
     public function forInstance(int $instanceId, ?string $from = null, ?string $to = null): array
     {
         $instance = IpadInstance::query()
-            ->with(['workshopOptions.answerOptions'])
+            ->with(['workshopOptions', 'answerOptions'])
             ->findOrFail($instanceId);
 
         $counts = Response::query()
@@ -58,14 +58,16 @@ class ResponseDistribution
             ->get()
             ->groupBy('workshop_option_id');
 
-        return $instance->workshopOptions->map(function ($workshop) use ($counts) {
+        $answerOptions = $instance->answerOptions->values();
+
+        return $instance->workshopOptions->map(function ($workshop) use ($counts, $answerOptions) {
             $workshopCounts = $counts->get($workshop->id, collect())->keyBy('answer_option_id');
-            $raw = $workshop->answerOptions->map(
+            $raw = $answerOptions->map(
                 fn ($option) => (int) ($workshopCounts->get($option->id)->aggregate ?? 0),
             )->all();
             $percents = $this->percents($raw);
 
-            $slices = $workshop->answerOptions->values()->map(function ($option, int $index) use ($raw, $percents) {
+            $slices = $answerOptions->map(function ($option, int $index) use ($raw, $percents) {
                 return [
                     'label' => $option->text,
                     'count' => $raw[$index],

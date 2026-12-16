@@ -200,7 +200,7 @@ class KioskPairingAndAnsweredAtTest extends TestCase
             'pairing_code' => 'FIR-DAY1-0001',
         ]);
         $workshop = $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
-        $answer = $workshop->answerOptions()->create([
+        $answer = $instance->answerOptions()->create([
             'value' => 4,
             'text' => 'Tevreden',
             'sort_order' => 1,

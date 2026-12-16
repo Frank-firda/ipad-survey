@@ -14,7 +14,7 @@ class AnswerOption extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'workshop_option_id',
+        'ipad_instance_id',
         'value',
         'text',
         'sort_order',
@@ -25,9 +25,9 @@ class AnswerOption extends Model
         'sort_order' => 'integer',
     ];
 
-    public function workshopOption(): BelongsTo
+    public function ipadInstance(): BelongsTo
     {
-        return $this->belongsTo(WorkshopOption::class);
+        return $this->belongsTo(IpadInstance::class);
     }
 
     public function responses(): HasMany

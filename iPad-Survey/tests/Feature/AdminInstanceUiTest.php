@@ -125,7 +125,7 @@ class AdminInstanceUiTest extends TestCase
         $create->assertSee('Eigen workshop');
         $create->assertSee('Workshop toevoegen');
         $create->assertSee('+ Optie toevoegen');
-        $create->assertSee('Minimaal twee opties per workshop.');
+        $create->assertSee('Minimaal twee opties.');
         $create->assertSee('x-data="instanceForm(', false);
         foreach ([
             'Workshop Software Development',
@@ -167,13 +167,11 @@ class AdminInstanceUiTest extends TestCase
                 'header_text' => 'Welkom bij de open dag',
                 'question_text' => 'Welke workshop bezocht je?',
                 'workshops' => [
-                    [
-                        'text' => 'Open dag robotica',
-                        'answer_options' => [
-                            ['text' => 'Uitstekend'],
-                            ['text' => 'Kan beter'],
-                        ],
-                    ],
+                    ['text' => 'Open dag robotica'],
+                ],
+                'answer_options' => [
+                    ['text' => 'Uitstekend'],
+                    ['text' => 'Kan beter'],
                 ],
             ]);
 
@@ -192,26 +190,18 @@ class AdminInstanceUiTest extends TestCase
                 'name' => 'iPad Dubbel',
                 'question_text' => 'Welke workshop bezocht je?',
                 'workshops' => [
-                    [
-                        'text' => 'Robotica',
-                        'answer_options' => [
-                            ['text' => 'Goed'],
-                            ['text' => 'Goed'],
-                        ],
-                    ],
-                    [
-                        'text' => 'robotica',
-                        'answer_options' => [
-                            ['text' => 'Alleen deze'],
-                            ['text' => 'Nog een'],
-                        ],
-                    ],
+                    ['text' => 'Robotica'],
+                    ['text' => 'robotica'],
+                ],
+                'answer_options' => [
+                    ['text' => 'Goed'],
+                    ['text' => 'Goed'],
                 ],
             ]);
 
         $duplicate->assertOk();
         $duplicate->assertSee('Een workshop kan maar één keer worden geselecteerd.');
-        $duplicate->assertSee('Antwoordopties binnen een workshop moeten uniek zijn.');
+        $duplicate->assertSee('Antwoordopties moeten uniek zijn.');
         $duplicate->assertSee('Robotica');
         $duplicate->assertSee('Goed');
 
@@ -221,18 +211,16 @@ class AdminInstanceUiTest extends TestCase
                 'name' => 'iPad Uniek',
                 'question_text' => 'Welke workshop bezocht je?',
                 'workshops' => [
-                    [
-                        'text' => 'Robotica',
-                        'answer_options' => [
-                            ['text' => 'Goed'],
-                            ['text' => 'goed'],
-                        ],
-                    ],
+                    ['text' => 'Robotica'],
+                ],
+                'answer_options' => [
+                    ['text' => 'Goed'],
+                    ['text' => 'goed'],
                 ],
             ]);
 
         $unique->assertOk();
-        $unique->assertSee('Antwoordopties binnen een workshop moeten uniek zijn.');
+        $unique->assertSee('Antwoordopties moeten uniek zijn.');
         $unique->assertSee('Goed');
 
         $tooLong = $this->followingRedirects()
@@ -242,13 +230,11 @@ class AdminInstanceUiTest extends TestCase
                 'header_text' => str_repeat('k', 1001),
                 'question_text' => str_repeat('v', 1001),
                 'workshops' => [
-                    [
-                        'text' => 'Workshop Techniek',
-                        'answer_options' => [
-                            ['text' => 'Goed'],
-                            ['text' => 'Matig'],
-                        ],
-                    ],
+                    ['text' => 'Workshop Techniek'],
+                ],
+                'answer_options' => [
+                    ['text' => 'Goed'],
+                    ['text' => 'Matig'],
                 ],
             ]);
 
@@ -267,12 +253,12 @@ class AdminInstanceUiTest extends TestCase
         ]);
         $kept = $instance->workshopOptions()->create(['text' => 'Blijft']);
         $used = $instance->workshopOptions()->create(['text' => 'Heeft antwoorden']);
-        $answer = $used->answerOptions()->create([
+        $answer = $instance->answerOptions()->create([
             'value' => 1,
             'text' => 'Goed',
             'sort_order' => 1,
         ]);
-        $second = $used->answerOptions()->create([
+        $second = $instance->answerOptions()->create([
             'value' => 2,
             'text' => 'Matig',
             'sort_order' => 2,
@@ -290,14 +276,11 @@ class AdminInstanceUiTest extends TestCase
                 'name' => 'iPad Hal',
                 'question_text' => 'Hoe heb je dit ervaren?',
                 'workshops' => [
-                    [
-                        'id' => $kept->id,
-                        'text' => 'Blijft',
-                        'answer_options' => [
-                            ['text' => 'Een'],
-                            ['text' => 'Twee'],
-                        ],
-                    ],
+                    ['id' => $kept->id, 'text' => 'Blijft'],
+                ],
+                'answer_options' => [
+                    ['text' => 'Een'],
+                    ['text' => 'Twee'],
                 ],
             ]);
 
@@ -312,29 +295,13 @@ class AdminInstanceUiTest extends TestCase
                 'header_text' => 'Bewaarde kop',
                 'question_text' => '',
                 'workshops' => [
-                    [
-                        'id' => $kept->id,
-                        'text' => 'Blijft',
-                        'answer_options' => [
-                            ['text' => 'Een'],
-                            ['text' => 'Twee'],
-                        ],
-                    ],
-                    [
-                        'id' => $used->id,
-                        'text' => 'Heeft antwoorden',
-                        'answer_options' => [
-                            ['id' => $answer->id, 'text' => 'Goed'],
-                            ['id' => $second->id, 'text' => 'Matig'],
-                        ],
-                    ],
-                    [
-                        'text' => 'Tijdelijke workshop',
-                        'answer_options' => [
-                            ['text' => 'Eerste'],
-                            ['text' => 'Tweede'],
-                        ],
-                    ],
+                    ['id' => $kept->id, 'text' => 'Blijft'],
+                    ['id' => $used->id, 'text' => 'Heeft antwoorden'],
+                    ['text' => 'Tijdelijke workshop'],
+                ],
+                'answer_options' => [
+                    ['id' => $answer->id, 'text' => 'Goed'],
+                    ['id' => $second->id, 'text' => 'Matig'],
                 ],
             ]);
 
@@ -342,8 +309,6 @@ class AdminInstanceUiTest extends TestCase
         $questionGuard->assertSee('Vul de vraagtekst in.');
         $questionGuard->assertSee('Bewaarde kop');
         $questionGuard->assertSee('Tijdelijke workshop');
-        $questionGuard->assertSee('Eerste');
-        $questionGuard->assertSee('Tweede');
 
         $optionGuard = $this->followingRedirects()
             ->from(route('ipad-instances.edit', $instance))
@@ -351,22 +316,12 @@ class AdminInstanceUiTest extends TestCase
                 'name' => 'iPad Hal',
                 'question_text' => 'Hoe heb je dit ervaren?',
                 'workshops' => [
-                    [
-                        'id' => $kept->id,
-                        'text' => 'Blijft',
-                        'answer_options' => [
-                            ['text' => 'Een'],
-                            ['text' => 'Twee'],
-                        ],
-                    ],
-                    [
-                        'id' => $used->id,
-                        'text' => 'Heeft antwoorden',
-                        'answer_options' => [
-                            ['id' => $second->id, 'text' => 'Matig'],
-                            ['text' => 'Prima'],
-                        ],
-                    ],
+                    ['id' => $kept->id, 'text' => 'Blijft'],
+                    ['id' => $used->id, 'text' => 'Heeft antwoorden'],
+                ],
+                'answer_options' => [
+                    ['id' => $second->id, 'text' => 'Matig'],
+                    ['text' => 'Prima'],
                 ],
             ]);
 
@@ -387,7 +342,7 @@ class AdminInstanceUiTest extends TestCase
             'pairing_code' => 'FIR-UI05-0001',
         ]);
         $workshop = $instance->workshopOptions()->create(['text' => 'Hal]A "speciaal"']);
-        $answer = $workshop->answerOptions()->create([
+        $answer = $instance->answerOptions()->create([
             'value' => 1,
             'text' => 'Uitstekend',
             'sort_order' => 1,
@@ -401,14 +356,14 @@ class AdminInstanceUiTest extends TestCase
         $response->assertSee('speciaal', false);
         $response->assertSee('workshops[${index}][id]', false);
         $response->assertSee('workshops[${index}][text]', false);
-        $response->assertSee('workshops[${index}][answer_options][${optionIndex}][id]', false);
-        $response->assertSee('workshops[${index}][answer_options][${optionIndex}][text]', false);
+        $response->assertSee('answer_options[${optionIndex}][id]', false);
+        $response->assertSee('answer_options[${optionIndex}][text]', false);
         $response->assertDontSee('answer_options[Hal]', false);
         $response->assertDontSee('name="workshops[]"', false);
         $this->assertStringContainsString('\u0022id\u0022:'.$workshop->id, $html);
         $this->assertStringContainsString('\u0022id\u0022:'.$answer->id, $html);
 
-        $second = $workshop->answerOptions()->create([
+        $second = $instance->answerOptions()->create([
             'value' => 2,
             'text' => 'Kan beter',
             'sort_order' => 2,
@@ -418,14 +373,11 @@ class AdminInstanceUiTest extends TestCase
             'name' => 'Hal',
             'question_text' => 'Welke workshop bezocht je?',
             'workshops' => [
-                [
-                    'id' => $workshop->id,
-                    'text' => 'Nieuwe]naam',
-                    'answer_options' => [
-                        ['id' => $answer->id, 'text' => 'Uitstekend'],
-                        ['id' => $second->id, 'text' => 'Kan beter'],
-                    ],
-                ],
+                ['id' => $workshop->id, 'text' => 'Nieuwe]naam'],
+            ],
+            'answer_options' => [
+                ['id' => $answer->id, 'text' => 'Uitstekend'],
+                ['id' => $second->id, 'text' => 'Kan beter'],
             ],
         ])->assertRedirect(route('ipad-instances.show', $instance));
 
@@ -447,14 +399,11 @@ class AdminInstanceUiTest extends TestCase
                 'header_text' => 'Welkom bij de open dag',
                 'question_text' => 'Welke workshop bezocht je?',
                 'workshops' => [
-                    [
-                        'id' => '42',
-                        'text' => 'Hal]A "speciaal"',
-                        'answer_options' => [
-                            ['id' => '7', 'text' => 'Uitstekend'],
-                            ['id' => '', 'text' => 'Kan beter'],
-                        ],
-                    ],
+                    ['id' => '42', 'text' => 'Hal]A "speciaal"'],
+                ],
+                'answer_options' => [
+                    ['id' => '7', 'text' => 'Uitstekend'],
+                    ['id' => '', 'text' => 'Kan beter'],
                 ],
             ]);
 
@@ -475,7 +424,7 @@ class AdminInstanceUiTest extends TestCase
         $admin = User::factory()->create();
         $blocked = $this->makeInstance('Heeft antwoorden', true, 'FIR-UI07-0001');
         $workshop = $blocked->workshopOptions()->create(['text' => 'Workshop Techniek']);
-        $answer = $workshop->answerOptions()->create([
+        $answer = $blocked->answerOptions()->create([
             'value' => 1,
             'text' => 'Goed',
             'sort_order' => 1,
