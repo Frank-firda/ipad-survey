@@ -153,6 +153,32 @@ class AdminInstanceUiTest extends TestCase
         $this->assertMatchesRegularExpression('/id="header_text"[^>]*>Welkom bij de open dag</', $editHtml);
         $this->assertMatchesRegularExpression('/id="question_text"[^>]*>Welke workshop bezocht je\?</', $editHtml);
         $this->assertStringContainsString('Open dag robotica', $editHtml);
+
+        foreach ([$createHtml, $editHtml] as $html) {
+            $this->assertWorkshopHiddenInputsShareOneXForRoot($html);
+        }
+    }
+
+    public function test_create_and_edit_forms_submit_workshop_id_and_text_from_one_x_for_root(): void
+    {
+        $admin = User::factory()->create();
+        $instance = IpadInstance::create([
+            'name' => 'Hal',
+            'question_text' => 'Welke workshop bezocht je?',
+            'pairing_code' => 'FIR-UI03-0002',
+        ]);
+        $instance->workshopOptions()->create(['text' => 'Workshop Techniek']);
+
+        $createHtml = $this->actingAs($admin)
+            ->get(route('ipad-instances.create'))
+            ->assertOk()
+            ->getContent();
+        $editHtml = $this->get(route('ipad-instances.edit', $instance))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertWorkshopHiddenInputsShareOneXForRoot($createHtml);
+        $this->assertWorkshopHiddenInputsShareOneXForRoot($editHtml);
     }
 
     public function test_failed_validation_keeps_custom_workshop_input_and_shows_nested_errors(): void
@@ -526,5 +552,13 @@ class AdminInstanceUiTest extends TestCase
         $labels = array_map(fn (string $text) => trim(strip_tags($text)), $matches[1]);
 
         $this->assertSame([$label], $labels);
+    }
+
+    private function assertWorkshopHiddenInputsShareOneXForRoot(string $html): void
+    {
+        $this->assertMatchesRegularExpression(
+            '/<template x-for="\(row, index\) in submitted" :key="row\.key">\s*<div>\s*<input type="hidden" :name="`workshops\[\$\{index\}\]\[id\]`" :value="row\.id \?\? \'\'">\s*<input type="hidden" :name="`workshops\[\$\{index\}\]\[text\]`" :value="row\.text">\s*<\/div>\s*<\/template>/',
+            $html,
+        );
     }
 }

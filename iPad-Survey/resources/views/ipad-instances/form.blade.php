@@ -195,8 +195,10 @@
                         </div>
                     @endif
                     <template x-for="(row, index) in submitted" :key="row.key">
-                        <input type="hidden" :name="`workshops[${index}][id]`" :value="row.id ?? ''">
-                        <input type="hidden" :name="`workshops[${index}][text]`" :value="row.text">
+                        <div>
+                            <input type="hidden" :name="`workshops[${index}][id]`" :value="row.id ?? ''">
+                            <input type="hidden" :name="`workshops[${index}][text]`" :value="row.text">
+                        </div>
                     </template>
                     <div class="mb-3 flex flex-wrap items-center justify-end gap-2">
                         <button type="button" class="btn-secondary" @click="addOption()">+ Optie toevoegen</button>
