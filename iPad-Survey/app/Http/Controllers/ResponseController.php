@@ -135,6 +135,13 @@ class ResponseController extends Controller
             return redirect()->route('home');
         }
 
+        $instance->setRelation(
+            'workshopOptions',
+            $instance->workshopOptions
+                ->filter(fn ($workshop) => ! $workshop->isArchived())
+                ->values(),
+        );
+
         return view('kiosk.survey', [
             'instance' => $instance,
             'kioskState' => $this->kioskState($instance),
@@ -159,7 +166,10 @@ class ResponseController extends Controller
             return redirect()->route('home');
         }
 
-        $workshopRule = $instance->workshopOptions()->exists() ? 'required' : 'nullable';
+        $activeWorkshops = $instance->workshopOptions()
+            ->get()
+            ->filter(fn ($workshop) => ! $workshop->isArchived());
+        $workshopRule = $activeWorkshops->isNotEmpty() ? 'required' : 'nullable';
         $data = $request->validate([
             'answer_option_id' => ['required', 'integer', 'exists:answer_options,id'],
             'workshop_option_id' => [$workshopRule, 'integer', 'exists:workshop_options,id'],
@@ -177,6 +187,10 @@ class ResponseController extends Controller
             ? $instance->workshopOptions()->find($data['workshop_option_id'])
             : null;
         $answerOption = $instance->answerOptions()->find($data['answer_option_id']);
+
+        if ($workshopOption && $workshopOption->isArchived()) {
+            $workshopOption = null;
+        }
 
         if (! $answerOption || (isset($data['workshop_option_id']) && ! $workshopOption)) {
             throw ValidationException::withMessages([

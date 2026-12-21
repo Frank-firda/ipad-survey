@@ -3,6 +3,7 @@
 use App\Http\Controllers\IpadInstanceController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ResponseController;
+use App\Http\Controllers\WorkshopArchiveController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -31,6 +32,9 @@ Route::get('/dashboard', fn () => redirect()->route('ipad-instances.index'))
     ->name('dashboard');
 
 Route::middleware('auth')->group(function () {
+    Route::get('/workshop-archive', [WorkshopArchiveController::class, 'index'])->name('workshop-archive.index');
+    Route::post('/workshop-archive', [WorkshopArchiveController::class, 'archive'])->name('workshop-archive.archive');
+    Route::post('/workshop-archive/restore', [WorkshopArchiveController::class, 'restore'])->name('workshop-archive.restore');
     Route::get('/ipad-instances/create', [IpadInstanceController::class, 'create'])->name('ipad-instances.create');
     Route::match(['post', 'patch'], '/ipad-instances/{ipadInstance}/active', [IpadInstanceController::class, 'toggle'])
         ->name('ipad-instances.toggle');

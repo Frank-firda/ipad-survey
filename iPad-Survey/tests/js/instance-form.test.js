@@ -135,6 +135,36 @@ test('answer options cannot drop below two and can be added again', () => {
     assert.equal(form.options[2].text, '');
 });
 
+test('answer options cannot go above five', () => {
+    const form = instanceForm();
+
+    form.addOption();
+    assert.equal(form.options.length, 5);
+
+    form.addOption();
+    assert.equal(form.options.length, 5);
+});
+
+test('archived workshops stay hidden and archive deselects a selected tile', async () => {
+    const form = instanceForm({
+        selected: ['Workshop Techniek'],
+        rows: [{ id: 4, text: 'Workshop Techniek' }],
+        archivedNames: ['Workshop Robotica'],
+        archivedLinked: [{ id: 8, text: 'Workshop Robotica' }],
+    });
+
+    assert.equal(form.presetVisible('Workshop Robotica'), false);
+    assert.equal(form.presetVisible('Workshop Techniek'), true);
+    assert.deepEqual(form.selected, ['Workshop Techniek']);
+    assert.equal(form.submitted.some((row) => row.id === 8 && row.text === 'Workshop Robotica'), true);
+
+    await form.archiveWorkshop('Workshop Techniek', 4);
+
+    assert.equal(form.presetVisible('Workshop Techniek'), false);
+    assert.deepEqual(form.selected, []);
+    assert.equal(form.submitted.some((row) => row.id === 4 && row.text === 'Workshop Techniek'), true);
+});
+
 test('a workshop that was not submitted can be included again with its saved id', () => {
     const form = instanceForm({
         selected: ['Workshop Techniek'],

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CaptureUntrimmedName;
 use App\Http\Middleware\RestoreKioskPairing;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'kiosk.pairing' => RestoreKioskPairing::class,
         ]);
+        $middleware->prepend(CaptureUntrimmedName::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

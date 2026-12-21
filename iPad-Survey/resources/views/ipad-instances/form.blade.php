@@ -35,9 +35,13 @@
             ...$option,
             'key' => isset($option['id']) && $option['id'] ? 'option-'.$option['id'] : \Illuminate\Support\Str::random(8),
         ], $answerOptionRows);
+        $archiveFrom = $isEditing ? (string) $ipadInstance->id : 'create';
         $formConfig = [
             'presets' => $presetWorkshops,
             'rows' => $workshopRows,
+            'archivedLinked' => $archivedLinked ?? [],
+            'archivedNames' => $archivedNames ?? [],
+            'archiveUrl' => route('workshop-archive.archive'),
             'answerOptions' => $answerOptionRows,
             'previewVisible' => $isEditing || filled(old('name')) || count($workshopRows) > 0,
             'fieldErrors' => $errors->getMessages(),
@@ -122,6 +126,9 @@
                         </div>
                         <span class="text-[11px] font-semibold text-firda-muted">02</span>
                     </div>
+                    <div class="mb-3 flex flex-wrap items-center justify-end">
+                        <a href="{{ route('workshop-archive.index', ['from' => $archiveFrom]) }}" class="btn-secondary">Workshoparchief</a>
+                    </div>
                     <div class="mb-3 flex flex-wrap items-center gap-3">
                         <div class="relative min-w-[220px] flex-1">
                             <label class="sr-only" for="workshop-search">Zoek een workshop</label>
@@ -132,13 +139,17 @@
                     </div>
                     <div class="grid gap-[7px] sm:grid-cols-2">
                         @foreach ($presetWorkshops as $workshop)
-                            <label x-show="presetVisible(@js($workshop))" class="flex h-10 cursor-pointer items-center gap-2.5 border px-[11px] text-[13px] leading-[18px] text-firda-ink" :class="selectedPresets.includes(@js($workshop)) ? 'border-firda-primary bg-firda-mist font-semibold' : 'border-firda-line bg-white font-medium'">
-                                <input type="checkbox" value="{{ $workshop }}" x-model="selectedPresets" @change="syncSelected(); if (selected.length > 0) previewVisible = true" class="sr-only">
-                                <span class="grid h-[17px] w-[17px] shrink-0 place-items-center border" :class="selectedPresets.includes(@js($workshop)) ? 'border-firda-primary bg-firda-primary text-white' : 'border-firda-stroke bg-white'">
-                                    <svg x-cloak x-show="selectedPresets.includes(@js($workshop))" class="h-3 w-3" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.2 5.4 10 11.5 3.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                </span>
-                                <span>{{ $workshop }}</span>
-                            </label>
+                            @continue(in_array($workshop, $archivedNames ?? [], true) || \App\Models\Workshop::isArchived($workshop))
+                            <div x-show="presetVisible(@js($workshop))" class="flex h-10 items-center gap-2 border px-[11px] text-[13px] leading-[18px] text-firda-ink" :class="selectedPresets.includes(@js($workshop)) ? 'border-firda-primary bg-firda-mist font-semibold' : 'border-firda-line bg-white font-medium'">
+                                <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+                                    <input type="checkbox" value="{{ $workshop }}" x-model="selectedPresets" @change="syncSelected(); if (selected.length > 0) previewVisible = true" class="sr-only">
+                                    <span class="grid h-[17px] w-[17px] shrink-0 place-items-center border" :class="selectedPresets.includes(@js($workshop)) ? 'border-firda-primary bg-firda-primary text-white' : 'border-firda-stroke bg-white'">
+                                        <svg x-cloak x-show="selectedPresets.includes(@js($workshop))" class="h-3 w-3" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.2 5.4 10 11.5 3.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                    </span>
+                                    <span class="truncate">{{ $workshop }}</span>
+                                </label>
+                                <button type="button" class="btn-secondary h-7 shrink-0 px-2 text-[11px]" @click="archiveWorkshop(@js($workshop), presetIds[@js($workshop)] ?? null)">Archiveren</button>
+                            </div>
                         @endforeach
                     </div>
 
@@ -147,11 +158,12 @@
                         <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Voeg een eigen workshopnaam toe, naast de vijf vaste workshops. Je kunt de naam later aanpassen of de workshop verwijderen.</p>
                         <div class="mt-3 flex flex-col gap-2">
                             <template x-for="item in custom" :key="item.key">
-                                <div class="flex flex-wrap items-center gap-2 border px-3 py-2" :class="item.included ? 'border-firda-primary bg-firda-mist' : 'border-firda-line bg-white'">
+                                <div x-show="!isArchived(item.name)" class="flex flex-wrap items-center gap-2 border px-3 py-2" :class="item.included ? 'border-firda-primary bg-firda-mist' : 'border-firda-line bg-white'">
                                     <label class="sr-only" :for="`custom-workshop-${item.key}`">Workshopnaam</label>
                                     <input :id="`custom-workshop-${item.key}`" type="text" maxlength="255" autocomplete="off" x-model="item.name" @input="syncCustomName(item)" @blur="commitCustomName(item)" @keydown.enter.prevent="commitCustomName(item)" class="h-10 min-w-[180px] flex-1 px-3" :class="textMessage(item) ? 'border-firda-danger' : ''" :aria-invalid="textMessage(item) ? 'true' : 'false'" :aria-label="`Workshopnaam ${item.name}`">
                                     <p class="basis-full text-[12px] font-medium text-firda-danger" x-cloak x-show="textMessage(item)" x-text="textMessage(item)"></p>
                                     <button type="button" class="btn-secondary" x-show="!item.included" @click="includeCustom(item)">Toevoegen</button>
+                                    <button type="button" class="btn-secondary" @click="archiveWorkshop(item.name, item.id)">Archiveren</button>
                                     <button type="button" class="btn-danger" @click="removeCustom(item)" :aria-label="`Verwijder workshop ${item.name}`">Verwijderen</button>
                                 </div>
                             </template>
@@ -201,7 +213,7 @@
                         </div>
                     </template>
                     <div class="mb-3 flex flex-wrap items-center justify-end gap-2">
-                        <button type="button" class="btn-secondary" @click="addOption()">+ Optie toevoegen</button>
+                        <button type="button" class="btn-secondary" @click="addOption()" :disabled="options.length >= 5">+ Optie toevoegen</button>
                     </div>
                     <p class="mb-2 text-[13px] font-medium text-firda-danger" x-cloak x-show="answerOptionsMessage()" x-text="answerOptionsMessage()"></p>
                     <div class="grid gap-2 lg:grid-cols-2">
@@ -301,7 +313,7 @@
                                     <span x-text="workshop"></span>
                                 </p>
                             </template>
-                            <p x-show="selected.length === 0" class="mt-1 text-[13px] font-medium text-firda-danger">Selecteer minimaal één workshop.</p>
+                            <p x-show="selected.length === 0 && archivedLinked.length === 0" class="mt-1 text-[13px] font-medium text-firda-danger">Selecteer minimaal één workshop.</p>
                         </div>
                     </div>
                 </div>

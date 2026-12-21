@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\IpadInstance;
+use App\Models\Workshop;
 use App\Models\WorkshopOption;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -54,8 +55,11 @@ class IpadInstanceController extends Controller
 
     public function create(): View
     {
+        Workshop::ensureCatalog();
         $ipadInstance = null;
         $workshopRows = $this->workshopRows(null);
+        $archivedLinked = [];
+        $archivedNames = Workshop::archivedNames();
         $selectedWorkshops = $this->selectedWorkshopNames(null, $workshopRows);
         $workshops = $this->workshopCatalog(null, $selectedWorkshops);
         $answerOptionRows = $this->answerOptionRows(null);
@@ -68,6 +72,8 @@ class IpadInstanceController extends Controller
             'selectedWorkshops',
             'workshops',
             'workshopRows',
+            'archivedLinked',
+            'archivedNames',
             'answerOptionRows',
             'createdInstance',
         ));
@@ -121,8 +127,18 @@ class IpadInstanceController extends Controller
 
     public function edit(IpadInstance $ipadInstance): View
     {
+        Workshop::ensureCatalog();
         $ipadInstance->load(['workshopOptions', 'answerOptions']);
-        $workshopRows = $this->workshopRows($ipadInstance);
+        $allRows = $this->workshopRows($ipadInstance, includeArchived: true);
+        $workshopRows = array_values(array_filter(
+            $allRows,
+            fn (array $row) => ! Workshop::isArchived($row['text']),
+        ));
+        $archivedLinked = array_values(array_filter(
+            $allRows,
+            fn (array $row) => Workshop::isArchived($row['text']),
+        ));
+        $archivedNames = Workshop::archivedNames();
         $selectedWorkshops = $this->selectedWorkshopNames($ipadInstance, $workshopRows);
         $workshops = $this->workshopCatalog($ipadInstance, $selectedWorkshops);
         $answerOptionRows = $this->answerOptionRows($ipadInstance);
@@ -133,6 +149,8 @@ class IpadInstanceController extends Controller
             'selectedWorkshops',
             'workshops',
             'workshopRows',
+            'archivedLinked',
+            'archivedNames',
             'answerOptionRows',
             'createdInstance',
         ));
@@ -208,12 +226,26 @@ class IpadInstanceController extends Controller
     {
         $merge = [];
 
-        if (is_array($request->input('workshops'))) {
-            $merge['workshops'] = $this->normalizeWorkshopInput($request->input('workshops'));
+        $workshops = is_array($request->input('workshops'))
+            ? $this->normalizeWorkshopInput($request->input('workshops'))
+            : [];
+
+        if ($instance) {
+            $workshops = $this->keepArchivedWorkshops($instance, is_array($workshops) ? $workshops : []);
+        }
+
+        if ($workshops !== [] || $instance) {
+            $merge['workshops'] = $workshops;
         }
 
         if (is_array($request->input('answer_options'))) {
             $merge['answer_options'] = $this->normalizeAnswerOptionInput($request->input('answer_options'));
+        }
+
+        $rawName = $request->attributes->get('untrimmed_name', $request->input('name'));
+
+        if (is_string($rawName)) {
+            $merge['name'] = trim($rawName);
         }
 
         foreach (['header_text', 'question_text'] as $field) {
@@ -235,11 +267,13 @@ class IpadInstanceController extends Controller
             'workshops' => ['required', 'array', 'min:1', 'max:50'],
             'workshops.*.id' => ['nullable', 'integer'],
             'workshops.*.text' => ['required', 'string', 'max:255'],
-            'answer_options' => ['required', 'array', 'min:2'],
+            'answer_options' => ['required', 'array', 'min:2', 'max:5'],
             'answer_options.*.id' => ['nullable', 'integer'],
             'answer_options.*.text' => ['required', 'string', 'max:255'],
         ], [
-            'name.required' => 'Vul een naam in voor de iPad-instantie.',
+            'name.required' => is_string($rawName) && $rawName !== '' && trim($rawName) === ''
+                ? 'Een naam mag niet alleen uit spaties bestaan.'
+                : 'Vul een naam in voor de iPad-instantie.',
             'header_text.max' => 'De koptekst mag maximaal 1000 tekens bevatten.',
             'question_text.required' => 'Vul de vraagtekst in.',
             'question_text.max' => 'De vraagtekst mag maximaal 1000 tekens bevatten.',
@@ -251,6 +285,7 @@ class IpadInstanceController extends Controller
             'workshops.*.text.max' => 'Een workshopnaam mag maximaal 255 tekens bevatten.',
             'answer_options.required' => 'Voeg minimaal twee antwoordopties toe.',
             'answer_options.min' => 'Voeg minimaal twee antwoordopties toe.',
+            'answer_options.max' => 'Een iPad-instantie kan maximaal vijf antwoordopties hebben.',
             'answer_options.*.id.integer' => 'Een antwoordoptie hoort niet bij deze instantie.',
             'answer_options.*.text.required' => 'Vul een antwoordoptie in.',
             'answer_options.*.text.max' => 'Een antwoordoptie mag maximaal 255 tekens bevatten.',
@@ -306,6 +341,13 @@ class IpadInstanceController extends Controller
                 if (! $ownedWorkshops->has($id)) {
                     $errors["workshops.{$index}.id"] = 'Een workshop hoort niet bij deze instantie.';
                 }
+            }
+
+            $owned = $id ? $ownedWorkshops->get($id) : null;
+            $alreadyLinked = $owned && Workshop::normalize($owned->text) === $text;
+
+            if ($text !== '' && Workshop::isArchived((string) ($row['text'] ?? '')) && ! $alreadyLinked) {
+                $errors["workshops.{$index}.text"] = 'Deze workshop is gearchiveerd.';
             }
         }
 
@@ -383,6 +425,49 @@ class IpadInstanceController extends Controller
     }
 
     /**
+     * @param  list<array<string, mixed>>  $workshops
+     * @return list<array<string, mixed>>
+     */
+    private function keepArchivedWorkshops(IpadInstance $instance, array $workshops): array
+    {
+        $seenIds = [];
+        $seenTexts = [];
+
+        foreach ($workshops as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            if (isset($row['id']) && $row['id'] !== '' && $row['id'] !== null) {
+                $seenIds[(int) $row['id']] = true;
+            }
+
+            $text = Workshop::normalize((string) ($row['text'] ?? ''));
+
+            if ($text !== '') {
+                $seenTexts[$text] = true;
+            }
+        }
+
+        foreach ($instance->workshopOptions as $workshop) {
+            if (! $workshop->isArchived()) {
+                continue;
+            }
+
+            if (isset($seenIds[$workshop->id]) || isset($seenTexts[Workshop::normalize($workshop->text)])) {
+                continue;
+            }
+
+            $workshops[] = [
+                'id' => $workshop->id,
+                'text' => $workshop->text,
+            ];
+        }
+
+        return $workshops;
+    }
+
+    /**
      * @return list<array{id?: int|null, text: string}>
      */
     private function normalizeAnswerOptionInput(mixed $rows): array
@@ -413,7 +498,7 @@ class IpadInstanceController extends Controller
      *
      * @return list<array{id: int|null, text: string}>
      */
-    private function workshopRows(?IpadInstance $instance): array
+    private function workshopRows(?IpadInstance $instance, bool $includeArchived = false): array
     {
         $old = old('workshops');
 
@@ -421,17 +506,21 @@ class IpadInstanceController extends Controller
             return collect($old)->map(fn ($row) => [
                 'id' => isset($row['id']) && $row['id'] !== '' ? (int) $row['id'] : null,
                 'text' => trim((string) ($row['text'] ?? '')),
-            ])->values()->all();
+            ])->filter(fn (array $row) => $includeArchived || ! Workshop::isArchived($row['text']))
+                ->values()
+                ->all();
         }
 
         if (! $instance) {
             return [];
         }
 
-        return $instance->workshopOptions->map(fn (WorkshopOption $workshop) => [
-            'id' => $workshop->id,
-            'text' => $workshop->text,
-        ])->values()->all();
+        return $instance->workshopOptions
+            ->filter(fn (WorkshopOption $workshop) => $includeArchived || ! $workshop->isArchived())
+            ->map(fn (WorkshopOption $workshop) => [
+                'id' => $workshop->id,
+                'text' => $workshop->text,
+            ])->values()->all();
     }
 
     /**
@@ -513,7 +602,7 @@ class IpadInstanceController extends Controller
 
             $name = trim($name);
 
-            if ($name === '' || in_array($name, $names, true)) {
+            if ($name === '' || in_array($name, $names, true) || Workshop::isArchived($name)) {
                 continue;
             }
 
@@ -547,10 +636,17 @@ class IpadInstanceController extends Controller
                 $workshop = $instance->workshopOptions()->create(['text' => $row['text']]);
             }
 
+            Workshop::remember($workshop->text);
             $keep[] = $workshop->id;
         }
 
-        $instance->workshopOptions()->whereNotIn('id', $keep)->get()->each(function (WorkshopOption $workshop): void {
+        $instance->workshopOptions()->whereNotIn('id', $keep)->get()->each(function (WorkshopOption $workshop) use (&$keep): void {
+            if ($workshop->isArchived()) {
+                $keep[] = $workshop->id;
+
+                return;
+            }
+
             if ($workshop->responses()->exists()) {
                 throw ValidationException::withMessages([
                     'workshops' => 'De workshop "'.$workshop->text.'" kan niet worden losgekoppeld omdat er al antwoorden aan gekoppeld zijn.',
