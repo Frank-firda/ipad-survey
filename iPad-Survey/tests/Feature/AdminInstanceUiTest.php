@@ -125,6 +125,8 @@ class AdminInstanceUiTest extends TestCase
         $create->assertSee('Eigen workshop');
         $create->assertSee('Workshop toevoegen');
         $create->assertSee('+ Optie toevoegen');
+        $create->assertSee('Workshoparchief');
+        $create->assertSee('Archiveren');
         $create->assertSee('Minimaal twee opties.');
         $create->assertSee('x-data="instanceForm(', false);
         foreach ([

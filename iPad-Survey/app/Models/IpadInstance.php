@@ -58,4 +58,9 @@ class IpadInstance extends Model
     {
         return $this->hasMany(WorkshopOption::class);
     }
+
+    public function activeWorkshopOptions(): HasMany
+    {
+        return $this->workshopOptions()->whereNull('archived_at');
+    }
 }

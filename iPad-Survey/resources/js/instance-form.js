@@ -162,12 +162,25 @@ export function instanceForm(config = {}) {
         }
     }
 
+    const archivedLinked = Array.isArray(config.archivedLinked)
+        ? config.archivedLinked.map((row) => ({
+            id: nullableId(row?.id),
+            text: normalize(row?.text),
+        })).filter((row) => row.text !== '')
+        : [];
+    const archivedNames = Array.isArray(config.archivedNames)
+        ? config.archivedNames.map((name) => normalize(name)).filter(Boolean)
+        : [];
+
     const form = {
         search: '',
         presets,
         selectedPresets,
         presetIds,
         custom,
+        archivedLinked,
+        archivedNames,
+        archiveUrl: typeof config.archiveUrl === 'string' ? config.archiveUrl : '',
         options: copyOptionList(config.answerOptions),
         defaults: [...DEFAULT_ANSWERS],
         confirm: false,
@@ -208,8 +221,18 @@ export function instanceForm(config = {}) {
                 });
             }
 
+            for (const row of this.archivedLinked) {
+                rows.push({
+                    key: `archived:${row.id ?? row.text}`,
+                    id: row.id ?? null,
+                    text: row.text,
+                });
+            }
+
             this.submitted = rows;
-            this.selected = rows.map((row) => row.text);
+            this.selected = rows
+                .filter((row) => ! this.isArchived(row.text))
+                .map((row) => row.text);
         },
 
         ensureOptions() {
@@ -218,7 +241,15 @@ export function instanceForm(config = {}) {
             }
         },
 
+        isArchived(name) {
+            return this.archivedNames.some((archived) => sameName(archived, name));
+        },
+
         presetVisible(name) {
+            if (this.isArchived(name)) {
+                return false;
+            }
+
             const query = this.search.trim().toLocaleLowerCase('nl-NL');
 
             if (query === '') {
@@ -226,6 +257,77 @@ export function instanceForm(config = {}) {
             }
 
             return String(name).toLocaleLowerCase('nl-NL').includes(query);
+        },
+
+        markArchived(name, id = null) {
+            const trimmed = normalize(name);
+
+            if (trimmed === '') {
+                return;
+            }
+
+            if (! this.isArchived(trimmed)) {
+                this.archivedNames.push(trimmed);
+            }
+
+            this.selectedPresets = this.selectedPresets.filter((preset) => ! sameName(preset, trimmed));
+            this.custom = this.custom.map((item) => (
+                sameName(item.name, trimmed) ? { ...item, included: false } : item
+            ));
+
+            const linkedId = nullableId(id);
+
+            if (linkedId && ! this.archivedLinked.some((row) => row.id === linkedId)) {
+                this.archivedLinked.push({ id: linkedId, text: trimmed });
+            }
+
+            this.workshopNotice = '';
+            this.syncSelected();
+        },
+
+        async archiveWorkshop(name, id = null) {
+            const trimmed = normalize(name);
+
+            if (trimmed === '') {
+                return;
+            }
+
+            if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+                if (! window.confirm('Weet je zeker dat je deze workshop wilt archiveren?')) {
+                    return;
+                }
+            }
+
+            if (this.archiveUrl) {
+                try {
+                    const token = typeof document !== 'undefined'
+                        ? (document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '')
+                        : '';
+                    const response = await fetch(this.archiveUrl, {
+                        method: 'POST',
+                        headers: {
+                            Accept: 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-TOKEN': token,
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        body: JSON.stringify({ name: trimmed }),
+                        credentials: 'same-origin',
+                    });
+
+                    if (! response.ok) {
+                        this.workshopNotice = 'De workshop kon niet worden gearchiveerd.';
+
+                        return;
+                    }
+                } catch {
+                    this.workshopNotice = 'De workshop kon niet worden gearchiveerd.';
+
+                    return;
+                }
+            }
+
+            this.markArchived(trimmed, id);
         },
 
         messageFor(key) {
@@ -254,6 +356,11 @@ export function instanceForm(config = {}) {
 
         addOption() {
             this.ensureOptions();
+
+            if (this.options.length >= 5) {
+                return;
+            }
+
             this.options.push({ id: null, text: '', key: makeKey() });
         },
 
@@ -333,6 +440,12 @@ export function instanceForm(config = {}) {
 
             if (name === '') {
                 this.workshopNotice = 'Vul een workshopnaam in.';
+
+                return;
+            }
+
+            if (this.isArchived(name)) {
+                this.workshopNotice = 'Deze workshop is gearchiveerd.';
 
                 return;
             }
