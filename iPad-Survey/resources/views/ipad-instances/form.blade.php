@@ -4,14 +4,7 @@
         $formAction = $isEditing ? route('ipad-instances.update', $ipadInstance) : route('ipad-instances.store');
         $previewCode = 'FIR-82K9-PQ4M';
         $defaultQuestion = \App\Models\IpadInstance::DEFAULT_PROMPT;
-        // Keep in sync with IpadInstanceController::WORKSHOPS and resources/js/instance-form.js.
-        $presetWorkshops = [
-            'Workshop Software Development',
-            'Workshop Media & Design',
-            'Workshop Techniek',
-            'Workshop Zorg & Welzijn',
-            'Workshop Ondernemen',
-        ];
+        $presetWorkshops = $workshops;
         $questionText = old('question_text', $ipadInstance?->question_text ?? $defaultQuestion);
         $headerText = old('header_text', $ipadInstance?->header_text);
         $collectErrors = function (string ...$keys) use ($errors): array {
@@ -139,7 +132,7 @@
                     </div>
                     <div class="grid gap-[7px] sm:grid-cols-2">
                         @foreach ($presetWorkshops as $workshop)
-                            @continue(in_array($workshop, $archivedNames ?? [], true) || \App\Models\Workshop::isArchived($workshop))
+                            @continue(in_array($workshop, $archivedNames ?? [], true))
                             <div x-show="presetVisible(@js($workshop))" class="flex h-10 items-center gap-2 border px-[11px] text-[13px] leading-[18px] text-firda-ink" :class="selectedPresets.includes(@js($workshop)) ? 'border-firda-primary bg-firda-mist font-semibold' : 'border-firda-line bg-white font-medium'">
                                 <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                                     <input type="checkbox" value="{{ $workshop }}" x-model="selectedPresets" @change="syncSelected(); if (selected.length > 0) previewVisible = true" class="sr-only">
@@ -155,7 +148,7 @@
 
                     <div class="mt-4 border-t border-firda-line pt-4">
                         <h3 class="text-[13px] font-semibold leading-[19px] text-firda-ink">Eigen workshop</h3>
-                        <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Voeg een eigen workshopnaam toe, naast de vijf vaste workshops. Je kunt de naam later aanpassen of de workshop verwijderen.</p>
+                        <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Voeg een eigen workshopnaam toe. Je kunt de naam later aanpassen of de workshop archiveren.</p>
                         <div class="mt-3 flex flex-col gap-2">
                             <template x-for="item in custom" :key="item.key">
                                 <div x-show="!isArchived(item.name)" class="flex flex-wrap items-center gap-2 border px-3 py-2" :class="item.included ? 'border-firda-primary bg-firda-mist' : 'border-firda-line bg-white'">
@@ -164,7 +157,6 @@
                                     <p class="basis-full text-[12px] font-medium text-firda-danger" x-cloak x-show="textMessage(item)" x-text="textMessage(item)"></p>
                                     <button type="button" class="btn-secondary" x-show="!item.included" @click="includeCustom(item)">Toevoegen</button>
                                     <button type="button" class="btn-secondary" @click="archiveWorkshop(item.name, item.id)">Archiveren</button>
-                                    <button type="button" class="btn-danger" @click="removeCustom(item)" :aria-label="`Verwijder workshop ${item.name}`">Verwijderen</button>
                                 </div>
                             </template>
                         </div>
@@ -186,7 +178,7 @@
                     @endif
                 </section>
 
-                <section class="border-t border-firda-line px-[23px] py-[17px]" x-show="selected.length > 0" x-cloak>
+                <section class="border-t border-firda-line px-[23px] py-[17px]">
                     <div class="mb-4 flex items-start gap-3">
                         <span class="grid h-[34px] w-[34px] shrink-0 place-items-center bg-firda-mist text-firda-primary" aria-hidden="true">
                             <svg class="h-[17px] w-[17px]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M7 8h10M7 12h6M7 16h8"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M5 5h14v14H5z"/></svg>

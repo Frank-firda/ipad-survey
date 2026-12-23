@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class IpadInstance extends Model
@@ -29,20 +28,12 @@ class IpadInstance extends Model
         'created_at',
         'question_text',
         'pairing_code',
-        'last_seen_at',
-        'department_id',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
         'created_at' => 'datetime',
-        'last_seen_at' => 'datetime',
     ];
-
-    public function department(): BelongsTo
-    {
-        return $this->belongsTo(Department::class);
-    }
 
     public function answerOptions(): HasMany
     {
@@ -61,6 +52,9 @@ class IpadInstance extends Model
 
     public function activeWorkshopOptions(): HasMany
     {
-        return $this->workshopOptions()->whereNull('archived_at');
+        return $this->workshopOptions()->whereHas(
+            'workshop',
+            fn ($query) => $query->whereNull('archived_at'),
+        );
     }
 }

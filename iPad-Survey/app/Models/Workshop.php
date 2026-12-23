@@ -3,22 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class Workshop extends Model
 {
     public $timestamps = false;
-
-    /**
-     * @var list<string>
-     */
-    public const PRESETS = [
-        'Workshop Software Development',
-        'Workshop Media & Design',
-        'Workshop Techniek',
-        'Workshop Zorg & Welzijn',
-        'Workshop Ondernemen',
-    ];
 
     protected $fillable = [
         'text',
@@ -29,25 +20,58 @@ class Workshop extends Model
         'archived_at' => 'datetime',
     ];
 
-    public static function normalize(string $text): string
+    /**
+     * @return list<string>
+     */
+    public static function defaults(): array
     {
-        return mb_strtolower(trim($text));
+        return array_values(array_filter(
+            array_map(
+                fn ($name) => is_string($name) ? trim($name) : '',
+                config('workshops.defaults', []),
+            ),
+            fn (string $name) => $name !== '',
+        ));
     }
 
-    public static function ensureCatalog(): void
+    public static function seedDefaults(): void
     {
-        foreach (self::PRESETS as $preset) {
-            self::remember($preset);
+        foreach (self::defaults() as $name) {
+            self::findOrCreateByName($name);
+        }
+    }
+
+    public static function findByName(string $text): ?self
+    {
+        $trimmed = trim($text);
+
+        if ($trimmed === '') {
+            return null;
         }
 
-        WorkshopOption::query()->orderBy('id')->pluck('text')->each(function ($text): void {
-            if (is_string($text) && trim($text) !== '') {
-                self::remember($text);
-            }
-        });
+        return self::query()->where('text', $trimmed)->first();
     }
 
-    public static function remember(string $text): self
+    public static function findByNameInsensitive(string $text): ?self
+    {
+        $trimmed = trim($text);
+
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $exact = self::findByName($trimmed);
+
+        if ($exact) {
+            return $exact;
+        }
+
+        return self::query()
+            ->whereRaw('lower(text) = ?', [mb_strtolower($trimmed)])
+            ->first();
+    }
+
+    public static function findOrCreateByName(string $text): self
     {
         $trimmed = trim($text);
         $existing = self::findByName($trimmed);
@@ -56,38 +80,84 @@ class Workshop extends Model
             return $existing;
         }
 
+        $insensitive = self::findByNameInsensitive($trimmed);
+
+        if ($insensitive) {
+            throw ValidationException::withMessages([
+                'workshops' => 'Er bestaat al een workshop met deze naam.',
+            ]);
+        }
+
         return self::query()->create([
             'text' => $trimmed,
             'archived_at' => null,
         ]);
     }
 
-    public static function findByName(string $text): ?self
+    public function workshopOptions(): HasMany
     {
-        $key = self::normalize($text);
-
-        if ($key === '') {
-            return null;
-        }
-
-        return self::query()->get()->first(
-            fn (self $workshop) => self::normalize($workshop->text) === $key,
-        );
+        return $this->hasMany(WorkshopOption::class);
     }
 
-    public static function isArchived(string $text): bool
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
+    }
+
+    public static function archiveByName(string $text): self
+    {
+        return self::findOrCreateByName($text)->archive();
+    }
+
+    public static function restoreByName(string $text): ?self
     {
         $workshop = self::findByName($text);
 
-        if ($workshop?->archived_at) {
-            return true;
+        return $workshop?->restore();
+    }
+
+    public function archive(): self
+    {
+        if ($this->archived_at === null) {
+            $this->forceFill(['archived_at' => now()])->save();
         }
 
-        $key = self::normalize($text);
+        return $this->refresh();
+    }
 
-        return WorkshopOption::query()->get()->contains(
-            fn (WorkshopOption $option) => self::normalize($option->text) === $key && $option->archived_at !== null,
-        );
+    public function restore(): self
+    {
+        if ($this->archived_at !== null) {
+            $this->forceFill(['archived_at' => null])->save();
+        }
+
+        return $this->refresh();
+    }
+
+    public function renameTo(string $text): self
+    {
+        $trimmed = trim($text);
+
+        if ($trimmed === '' || $trimmed === $this->text) {
+            return $this;
+        }
+
+        $this->forceFill(['text' => $trimmed])->save();
+        $this->workshopOptions()->update(['text' => $trimmed]);
+
+        return $this->refresh();
+    }
+
+    /**
+     * @return Collection<int, self>
+     */
+    public static function archived(): Collection
+    {
+        return self::query()
+            ->whereNotNull('archived_at')
+            ->orderByDesc('archived_at')
+            ->orderBy('text')
+            ->get();
     }
 
     /**
@@ -95,8 +165,6 @@ class Workshop extends Model
      */
     public static function archivedNames(): array
     {
-        self::ensureCatalog();
-
         return self::query()
             ->whereNotNull('archived_at')
             ->orderBy('text')
@@ -107,52 +175,11 @@ class Workshop extends Model
     /**
      * @return Collection<int, self>
      */
-    public static function archived(): Collection
+    public static function activeCatalog(): Collection
     {
-        self::ensureCatalog();
-
         return self::query()
-            ->whereNotNull('archived_at')
-            ->orderByDesc('archived_at')
+            ->whereNull('archived_at')
             ->orderBy('text')
             ->get();
-    }
-
-    public static function archiveByName(string $text): self
-    {
-        $workshop = self::remember($text);
-        $archivedAt = now();
-
-        $workshop->update(['archived_at' => $archivedAt]);
-        self::syncOptionArchiveState($workshop->text, $archivedAt);
-
-        return $workshop->fresh();
-    }
-
-    public static function restoreByName(string $text): ?self
-    {
-        $workshop = self::findByName($text);
-
-        if (! $workshop) {
-            return null;
-        }
-
-        $workshop->update(['archived_at' => null]);
-        self::syncOptionArchiveState($workshop->text, null);
-
-        return $workshop->fresh();
-    }
-
-    private static function syncOptionArchiveState(string $text, mixed $archivedAt): void
-    {
-        $key = self::normalize($text);
-
-        WorkshopOption::query()->get()->each(function (WorkshopOption $option) use ($key, $archivedAt): void {
-            if (self::normalize($option->text) !== $key) {
-                return;
-            }
-
-            $option->update(['archived_at' => $archivedAt]);
-        });
     }
 }
