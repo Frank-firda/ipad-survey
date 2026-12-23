@@ -3,7 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\IpadInstance;
-use App\Models\WorkshopOption;
+use App\Models\Workshop;
 use Illuminate\Database\Seeder;
 
 class WorkshopOptionSeeder extends Seeder
@@ -32,9 +32,12 @@ class WorkshopOptionSeeder extends Seeder
                 ->firstOrFail();
 
             foreach ($options as $option) {
-                $ipad->workshopOptions()->firstOrCreate([
-                    'text' => $option,
-                ]);
+                $catalog = Workshop::findOrCreateByName($option);
+
+                $ipad->workshopOptions()->firstOrCreate(
+                    ['workshop_id' => $catalog->id],
+                    ['text' => $catalog->text],
+                );
             }
         }
     }

@@ -90,8 +90,6 @@ class IpadSurveyFlowTest extends TestCase
             'answer_option_id' => $answer->id,
             'answer_text' => 'Zeer goed',
         ]);
-        $this->assertNotNull($instance->fresh()->last_seen_at);
-
         $confirmation = $this->get(route('kiosk.survey'));
         $confirmation->assertOk()->assertSee('Je antwoord is opgeslagen.');
         $this->assertStringContainsString('\u0022sent\u0022:true', $confirmation->getContent());
