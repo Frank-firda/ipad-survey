@@ -19,6 +19,7 @@ class WorkshopArchiveTest extends TestCase
         $this->assertTrue(Schema::hasTable('workshops'));
         $this->assertTrue(Schema::hasColumn('workshops', 'archived_at'));
         $this->assertTrue(Schema::hasColumn('workshop_options', 'workshop_id'));
+        $this->assertFalse(Schema::hasColumn('workshop_options', 'archived_at'));
         $this->assertFalse(Schema::hasColumn('ipad_instances', 'last_seen_at'));
         $this->assertFalse(Schema::hasTable('departments'));
     }

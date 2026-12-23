@@ -17,11 +17,6 @@ class WorkshopOption extends Model
         'ipad_instance_id',
         'workshop_id',
         'text',
-        'archived_at',
-    ];
-
-    protected $casts = [
-        'archived_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -69,7 +64,7 @@ class WorkshopOption extends Model
             return (bool) $this->workshop()->whereNotNull('archived_at')->exists();
         }
 
-        return $this->archived_at !== null;
+        return false;
     }
 
     public function responses(): HasMany

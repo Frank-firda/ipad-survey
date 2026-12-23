@@ -55,7 +55,7 @@ class WorkshopCatalogTest extends TestCase
             ->assertDontSee('value="Techniek hernoemd"', false);
     }
 
-    public function test_hard_delete_is_blocked_and_removing_a_workshop_archives_it(): void
+    public function test_hard_delete_is_blocked_and_unchecking_only_unlinks_this_instance(): void
     {
         $this->assertFalse(collect(Route::getRoutes())->contains(
             fn ($route) => str_contains($route->uri(), 'workshop') && in_array('DELETE', $route->methods(), true),
@@ -77,10 +77,168 @@ class WorkshopCatalogTest extends TestCase
             ->assertRedirect(route('ipad-instances.show', $instance))
             ->assertSessionHasNoErrors();
 
-        $this->assertDatabaseHas('workshop_options', ['id' => $removed->id, 'text' => 'Weg ermee']);
-        $this->assertNotNull(Workshop::findByName('Weg ermee')?->archived_at);
+        $this->assertDatabaseMissing('workshop_options', ['id' => $removed->id]);
         $this->assertDatabaseHas('workshops', ['text' => 'Weg ermee']);
+        $this->assertNull(Workshop::findByName('Weg ermee')?->archived_at);
         $this->assertNull(Workshop::findByName('Blijft')?->archived_at);
+        $this->assertDatabaseHas('workshop_options', ['id' => $kept->id, 'text' => 'Blijft']);
+    }
+
+    public function test_unchecking_a_shared_workshop_leaves_the_other_instance_linked(): void
+    {
+        $catalog = Workshop::findOrCreateByName('Gedeelde workshop');
+        $kept = Workshop::findOrCreateByName('Blijft');
+        [$first, $firstOption] = $this->instanceWithCatalog('iPad 1', 'FIR-UNL1-0001', $catalog);
+        [$second, $secondOption] = $this->instanceWithCatalog('iPad 2', 'FIR-UNL1-0002', $catalog);
+        $secondKept = $second->workshopOptions()->create([
+            'workshop_id' => $kept->id,
+            'text' => $kept->text,
+        ]);
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->put(route('ipad-instances.update', $second), [
+                'name' => 'iPad 2',
+                'question_text' => 'Vraag?',
+                'workshops' => [
+                    ['id' => $secondKept->id, 'workshop_id' => $kept->id, 'text' => 'Blijft'],
+                ],
+                'answer_options' => $this->minAnswerOptionsPayload(),
+            ])
+            ->assertRedirect(route('ipad-instances.show', $second))
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull($catalog->fresh()->archived_at);
+        $this->assertDatabaseHas('workshop_options', [
+            'id' => $firstOption->id,
+            'ipad_instance_id' => $first->id,
+            'workshop_id' => $catalog->id,
+        ]);
+        $this->assertDatabaseMissing('workshop_options', ['id' => $secondOption->id]);
+    }
+
+    public function test_unchecking_a_workshop_option_with_responses_is_blocked(): void
+    {
+        [$instance, $kept] = $this->instanceWithWorkshop('iPad Hal', 'FIR-UNL2-0001', 'Blijft');
+        $used = $instance->workshopOptions()->create(['text' => 'Heeft antwoorden']);
+        $answer = $instance->answerOptions()->orderBy('sort_order')->first();
+        $instance->responses()->create([
+            'workshop_option_id' => $used->id,
+            'answer_option_id' => $answer->id,
+            'answer_text' => $answer->text,
+        ]);
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->from(route('ipad-instances.edit', $instance))
+            ->put(route('ipad-instances.update', $instance), [
+                'name' => 'iPad Hal',
+                'question_text' => 'Vraag?',
+                'workshops' => [
+                    ['id' => $kept->id, 'text' => 'Blijft'],
+                ],
+                'answer_options' => $this->minAnswerOptionsPayload(),
+            ])
+            ->assertRedirect(route('ipad-instances.edit', $instance))
+            ->assertSessionHasErrors('workshops');
+
+        $this->assertDatabaseHas('workshop_options', ['id' => $used->id, 'text' => 'Heeft antwoorden']);
+        $this->assertDatabaseHas('responses', ['workshop_option_id' => $used->id]);
+        $this->assertNull(Workshop::findByName('Heeft antwoorden')?->archived_at);
+        $this->assertSame('iPad Hal', $instance->fresh()->name);
+    }
+
+    public function test_new_catalog_names_are_unique_ignoring_case(): void
+    {
+        Workshop::findOrCreateByName('Robotica');
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->from(route('ipad-instances.create'))
+            ->post(route('ipad-instances.store'), [
+                'name' => 'iPad Hal',
+                'workshops' => [
+                    ['text' => '  robotica  '],
+                ],
+                'answer_options' => $this->minAnswerOptionsPayload(),
+            ])
+            ->assertRedirect(route('ipad-instances.create'))
+            ->assertSessionHasErrors(['workshops.0.text' => 'Er bestaat al een workshop met deze naam.']);
+
+        $this->assertSame(1, Workshop::query()->whereRaw('lower(text) = ?', ['robotica'])->count());
+        $this->assertDatabaseMissing('ipad_instances', ['name' => 'iPad Hal']);
+    }
+
+    public function test_store_and_update_only_handle_constraint_violations(): void
+    {
+        $admin = User::factory()->create();
+        [$instance, $workshop] = $this->instanceWithWorkshop('iPad Hal', 'FIR-SQL1-0001', 'Workshop Techniek');
+
+        DB::statement('CREATE UNIQUE INDEX ipad_instances_name_unique ON ipad_instances(name)');
+
+        $this->actingAs($admin)
+            ->from(route('ipad-instances.create'))
+            ->post(route('ipad-instances.store'), [
+                'name' => 'iPad Hal',
+                'workshops' => [
+                    ['text' => 'Workshop Techniek'],
+                ],
+                'answer_options' => $this->minAnswerOptionsPayload(),
+            ])
+            ->assertRedirect(route('ipad-instances.create'))
+            ->assertSessionHas('error', 'De iPad-instantie kon niet worden aangemaakt. Probeer het opnieuw.');
+
+        $this->from(route('ipad-instances.edit', $instance))
+            ->put(route('ipad-instances.update', $instance), [
+                'name' => 'iPad Hal',
+                'question_text' => 'Vraag?',
+                'workshops' => [
+                    ['id' => $workshop->id, 'text' => 'Workshop Techniek'],
+                ],
+                'answer_options' => $this->minAnswerOptionsPayload(),
+            ])
+            ->assertRedirect(route('ipad-instances.show', $instance));
+
+        IpadInstance::create([
+            'name' => 'Andere naam',
+            'question_text' => 'Vraag?',
+            'pairing_code' => 'FIR-SQL1-0002',
+        ]);
+
+        $this->from(route('ipad-instances.edit', $instance))
+            ->put(route('ipad-instances.update', $instance), [
+                'name' => 'Andere naam',
+                'question_text' => 'Vraag?',
+                'workshops' => [
+                    ['id' => $workshop->id, 'text' => 'Workshop Techniek'],
+                ],
+                'answer_options' => $this->minAnswerOptionsPayload(),
+            ])
+            ->assertRedirect(route('ipad-instances.edit', $instance))
+            ->assertSessionHas('error', 'De iPad-instantie kon niet worden bijgewerkt. Probeer het opnieuw.');
+
+        DB::statement('DROP INDEX ipad_instances_name_unique');
+        DB::statement('ALTER TABLE answer_options RENAME TO answer_options_bak');
+
+        $this->post(route('ipad-instances.store'), [
+            'name' => 'Nieuwe iPad',
+            'workshops' => [
+                ['text' => 'Workshop Techniek'],
+            ],
+            'answer_options' => $this->minAnswerOptionsPayload(),
+        ])->assertStatus(500);
+
+        $this->withoutExceptionHandling();
+        $this->expectException(\Illuminate\Database\QueryException::class);
+
+        $this->put(route('ipad-instances.update', $instance), [
+            'name' => 'iPad Hal',
+            'question_text' => 'Nieuwe vraag?',
+            'workshops' => [
+                ['id' => $workshop->id, 'text' => 'Workshop Techniek'],
+            ],
+            'answer_options' => $this->minAnswerOptionsPayload(),
+        ]);
     }
 
     public function test_saving_without_a_workshop_is_rejected(): void

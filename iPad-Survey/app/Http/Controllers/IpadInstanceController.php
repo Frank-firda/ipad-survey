@@ -6,6 +6,7 @@ use App\Models\IpadInstance;
 use App\Models\Workshop;
 use App\Models\WorkshopOption;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -93,6 +94,10 @@ class IpadInstanceController extends Controller
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (QueryException $exception) {
+            if (! $this->isConstraintViolation($exception)) {
+                throw $exception;
+            }
+
             Log::error('Failed to create an iPad instance.', ['exception' => $exception]);
 
             return back()
@@ -174,6 +179,10 @@ class IpadInstanceController extends Controller
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (QueryException $exception) {
+            if (! $this->isConstraintViolation($exception)) {
+                throw $exception;
+            }
+
             Log::error('Failed to update an iPad instance.', ['exception' => $exception]);
 
             return back()
@@ -359,6 +368,14 @@ class IpadInstanceController extends Controller
             $catalog = $catalogId
                 ? Workshop::query()->find($catalogId)
                 : ($owned?->workshop ?? Workshop::findByName((string) ($row['text'] ?? '')));
+
+            if (! $catalogId && ! $owned) {
+                $insensitive = Workshop::findByNameInsensitive((string) ($row['text'] ?? ''));
+
+                if ($insensitive && $insensitive->text !== trim((string) ($row['text'] ?? ''))) {
+                    $errors["workshops.{$index}.text"] = 'Er bestaat al een workshop met deze naam.';
+                }
+            }
             $alreadyLinked = $owned && (
                 ($catalog && (int) $owned->workshop_id === (int) $catalog->id)
                 || mb_strtolower(trim((string) $owned->text)) === $text
@@ -691,8 +708,7 @@ class IpadInstanceController extends Controller
                 ]);
             }
 
-            $workshop->workshop?->archive();
-            $keep[] = $workshop->id;
+            $workshop->delete();
         });
     }
 
@@ -717,7 +733,22 @@ class IpadInstanceController extends Controller
             return $option->workshop;
         }
 
-        return Workshop::findOrCreateByName((string) ($row['text'] ?? ''));
+        $text = trim((string) ($row['text'] ?? ''));
+        $existing = Workshop::findByName($text);
+
+        if ($existing) {
+            return $existing;
+        }
+
+        $insensitive = Workshop::findByNameInsensitive($text);
+
+        if ($insensitive) {
+            throw ValidationException::withMessages([
+                'workshops' => 'Er bestaat al een workshop met deze naam.',
+            ]);
+        }
+
+        return Workshop::findOrCreateByName($text);
     }
 
     private function renameCatalogWorkshop(Workshop $catalog, string $text, int $index): void
@@ -726,14 +757,11 @@ class IpadInstanceController extends Controller
             return;
         }
 
-        $taken = Workshop::query()
-            ->where('text', $text)
-            ->where('id', '!=', $catalog->id)
-            ->exists();
+        $taken = Workshop::findByNameInsensitive($text);
 
-        if ($taken) {
+        if ($taken && (int) $taken->id !== (int) $catalog->id) {
             throw ValidationException::withMessages([
-                "workshops.{$index}.text" => 'Een workshop kan maar één keer worden geselecteerd.',
+                "workshops.{$index}.text" => 'Er bestaat al een workshop met deze naam.',
             ]);
         }
 
@@ -785,6 +813,17 @@ class IpadInstanceController extends Controller
 
             $option->delete();
         });
+    }
+
+    private function isConstraintViolation(QueryException $exception): bool
+    {
+        if ($exception instanceof UniqueConstraintViolationException) {
+            return true;
+        }
+
+        $sqlState = (string) ($exception->errorInfo[0] ?? '');
+
+        return str_starts_with($sqlState, '23');
     }
 
     private function newPairingCode(): string

@@ -148,7 +148,7 @@
 
                     <div class="mt-4 border-t border-firda-line pt-4">
                         <h3 class="text-[13px] font-semibold leading-[19px] text-firda-ink">Eigen workshop</h3>
-                        <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Voeg een eigen workshopnaam toe, naast de vijf vaste workshops. Je kunt de naam later aanpassen of de workshop verwijderen.</p>
+                        <p class="mt-0.5 text-[13px] leading-[18px] text-firda-muted">Voeg een eigen workshopnaam toe. Je kunt de naam later aanpassen of de workshop archiveren.</p>
                         <div class="mt-3 flex flex-col gap-2">
                             <template x-for="item in custom" :key="item.key">
                                 <div x-show="!isArchived(item.name)" class="flex flex-wrap items-center gap-2 border px-3 py-2" :class="item.included ? 'border-firda-primary bg-firda-mist' : 'border-firda-line bg-white'">

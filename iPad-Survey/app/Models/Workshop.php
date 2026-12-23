@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class Workshop extends Model
 {
@@ -51,6 +52,25 @@ class Workshop extends Model
         return self::query()->where('text', $trimmed)->first();
     }
 
+    public static function findByNameInsensitive(string $text): ?self
+    {
+        $trimmed = trim($text);
+
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $exact = self::findByName($trimmed);
+
+        if ($exact) {
+            return $exact;
+        }
+
+        return self::query()
+            ->whereRaw('lower(text) = ?', [mb_strtolower($trimmed)])
+            ->first();
+    }
+
     public static function findOrCreateByName(string $text): self
     {
         $trimmed = trim($text);
@@ -58,6 +78,14 @@ class Workshop extends Model
 
         if ($existing) {
             return $existing;
+        }
+
+        $insensitive = self::findByNameInsensitive($trimmed);
+
+        if ($insensitive) {
+            throw ValidationException::withMessages([
+                'workshops' => 'Er bestaat al een workshop met deze naam.',
+            ]);
         }
 
         return self::query()->create([
