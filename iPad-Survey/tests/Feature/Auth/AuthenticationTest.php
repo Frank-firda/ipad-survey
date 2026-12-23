@@ -15,6 +15,9 @@ class AuthenticationTest extends TestCase
         $response = $this->get('/login');
 
         $response->assertStatus(200);
+        $response->assertSee('<title>iPad Survey</title>', false);
+        $response->assertSee('<form method="POST" action="'.route('login').'" novalidate>', false);
+        $response->assertSee('required', false);
         $response->assertSee('E-mailadres');
         $response->assertSee('Wachtwoord');
         $response->assertSee('Onthoud mij');
