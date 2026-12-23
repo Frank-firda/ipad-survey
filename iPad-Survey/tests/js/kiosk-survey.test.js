@@ -15,6 +15,7 @@ import {
     kioskSurvey,
     responseWasSaved,
     retryDelayMs,
+    waitingQueueLabel,
 } from '../../resources/js/kiosk-survey.js';
 
 const DUTCH_NOTICE = 'Je antwoord is nog niet verzonden. Het is bewaard op dit apparaat en wordt automatisch verstuurd zodra de verbinding terug is.';
@@ -1087,5 +1088,216 @@ for (const failure of ['503', '429', 'network']) {
         assert.equal(component.notice, PARKED_NOTICE);
         assert.match(component.notice, /nog niet verzonden/);
         assert.equal(component.sent, false);
+        assert.equal(component.waitingCount, 1);
+        assert.equal(component.waitingLabel, '1 antwoord wacht op verzending');
     });
 }
+
+test('parked responses are recovered to pending on startup and resent with the same ids', async () => {
+    const storage = memoryStorage({
+        [PARKED_STORAGE_KEY]: JSON.stringify([
+            {
+                id: 'parked-1',
+                workshop_option_id: '2',
+                answer_option_id: '21',
+                attempts: MAX_ATTEMPTS,
+                answered_at: '2026-12-14T12:00:00.000Z',
+            },
+            {
+                id: 'parked-2',
+                workshop_option_id: '1',
+                answer_option_id: '10',
+                attempts: MAX_ATTEMPTS,
+                answered_at: '2026-12-14T12:05:00.000Z',
+            },
+        ]),
+    });
+    const sent = [];
+    const { component } = mount({
+        storage,
+        fetch: async (url, init) => {
+            sent.push({
+                id: init.body.get('client_uuid'),
+                answeredAt: init.body.get('answered_at'),
+                workshopId: init.body.get('workshop_option_id'),
+                answerId: init.body.get('answer_option_id'),
+            });
+
+            return savedResponse();
+        },
+    });
+
+    const innerFlush = component.flushQueue.bind(component);
+    let flushing;
+    component.flushQueue = () => {
+        flushing = innerFlush();
+
+        return flushing;
+    };
+    component.init();
+    await flushing;
+
+    assert.deepEqual(sent, [
+        {
+            id: 'parked-1',
+            answeredAt: '2026-12-14T12:00:00.000Z',
+            workshopId: '2',
+            answerId: '21',
+        },
+        {
+            id: 'parked-2',
+            answeredAt: '2026-12-14T12:05:00.000Z',
+            workshopId: '1',
+            answerId: '10',
+        },
+    ]);
+    assert.equal(storage.getItem(PARKED_STORAGE_KEY), null);
+    assert.equal(storage.getItem(QUEUE_STORAGE_KEY), null);
+    assert.equal(component.waitingCount, 0);
+    assert.equal(component.notice, '');
+});
+
+test('parked responses move back to pending before a failed resend', async () => {
+    const storage = memoryStorage({
+        [PARKED_STORAGE_KEY]: JSON.stringify([
+            {
+                id: 'parked-keep',
+                workshop_option_id: '1',
+                answer_option_id: '10',
+                attempts: MAX_ATTEMPTS,
+                answered_at: '2026-12-14T13:00:00.000Z',
+            },
+        ]),
+    });
+    const { component } = mount({
+        storage,
+        schedule(fn, delay) {
+            return { fn, delay };
+        },
+        fetch: async () => {
+            throw new TypeError('Failed to fetch');
+        },
+    });
+
+    component.recoverParkedResponses();
+
+    assert.equal(storage.getItem(PARKED_STORAGE_KEY), null);
+    assert.deepEqual(queued(storage), [{
+        id: 'parked-keep',
+        workshop_option_id: '1',
+        answer_option_id: '10',
+        attempts: 0,
+        answered_at: '2026-12-14T13:00:00.000Z',
+    }]);
+    assert.equal(component.waitingCount, 1);
+    assert.equal(component.waitingLabel, waitingQueueLabel(1));
+
+    await component.flushQueue();
+
+    assert.equal(queued(storage)[0].id, 'parked-keep');
+    assert.equal(queued(storage)[0].answered_at, '2026-12-14T13:00:00.000Z');
+    assert.equal(component.waitingCount, 1);
+});
+
+test('the online event recovers parked responses and resends the original payload', async () => {
+    const events = new EventTarget();
+    const previousWindow = globalThis.window;
+    globalThis.window = events;
+    let online = false;
+    const sent = [];
+    const storage = memoryStorage({
+        [PARKED_STORAGE_KEY]: JSON.stringify([
+            {
+                id: 'parked-online',
+                workshop_option_id: '2',
+                answer_option_id: '11',
+                attempts: MAX_ATTEMPTS,
+                answered_at: '2026-12-14T14:00:00.000Z',
+            },
+        ]),
+    });
+
+    try {
+        const { component } = mount({
+            storage,
+            fetch: async (url, init) => {
+                sent.push({
+                    id: init.body.get('client_uuid'),
+                    answeredAt: init.body.get('answered_at'),
+                });
+
+                if (!online) {
+                    throw new TypeError('Failed to fetch');
+                }
+
+                return savedResponse();
+            },
+        });
+        component.init();
+        await settle();
+
+        assert.equal(parked(storage).length, 0);
+        assert.equal(queued(storage)[0].id, 'parked-online');
+        assert.equal(component.waitingCount, 1);
+        assert.equal(component.waitingLabel, '1 antwoord wacht op verzending');
+
+        online = true;
+        events.dispatchEvent(new Event('online'));
+        await settle();
+
+        assert.deepEqual(sent.at(-1), {
+            id: 'parked-online',
+            answeredAt: '2026-12-14T14:00:00.000Z',
+        });
+        assert.equal(storage.getItem(QUEUE_STORAGE_KEY), null);
+        assert.equal(storage.getItem(PARKED_STORAGE_KEY), null);
+        assert.equal(component.waitingCount, 0);
+    } finally {
+        if (previousWindow === undefined) {
+            delete globalThis.window;
+        } else {
+            globalThis.window = previousWindow;
+        }
+    }
+});
+
+test('the waiting indicator counts pending and parked answers', async () => {
+    const scheduled = [];
+    const { component, storage } = mount({
+        schedule(fn, delay) {
+            scheduled.push({ fn, delay });
+
+            return { fn, delay };
+        },
+        fetch: async () => {
+            throw new TypeError('Failed to fetch');
+        },
+    });
+
+    assert.equal(component.waitingCount, 0);
+    assert.equal(waitingQueueLabel(3), '3 antwoorden wachten op verzending');
+
+    component.chooseWorkshop('1');
+    component.chooseRating('Tevreden');
+    await component.pending;
+
+    assert.equal(queued(storage).length, 1);
+    assert.equal(component.waitingCount, 1);
+    assert.equal(component.waitingLabel, '1 antwoord wacht op verzending');
+
+    component.rememberFailure({
+        id: 'queued-2',
+        workshop_option_id: '2',
+        answer_option_id: '21',
+        answered_at: '2026-12-14T15:00:00.000Z',
+    });
+    component.rememberFailure({
+        id: 'queued-3',
+        workshop_option_id: '1',
+        answer_option_id: '11',
+        answered_at: '2026-12-14T15:01:00.000Z',
+    });
+
+    assert.equal(component.waitingCount, 3);
+    assert.equal(component.waitingLabel, '3 antwoorden wachten op verzending');
+});
