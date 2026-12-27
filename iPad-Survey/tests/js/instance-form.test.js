@@ -1,10 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_ANSWERS, instanceForm, PRESET_WORKSHOPS } from '../../resources/js/instance-form.js';
+import { DEFAULT_ANSWERS, instanceForm } from '../../resources/js/instance-form.js';
+
+const CATALOG_WORKSHOPS = [
+    'Workshop Software Development',
+    'Workshop Media & Design',
+    'Workshop Techniek',
+    'Workshop Zorg & Welzijn',
+    'Workshop Ondernemen',
+];
+
+function form(config = {}) {
+    return instanceForm({
+        presets: CATALOG_WORKSHOPS,
+        ...config,
+    });
+}
 
 test('preset workshops stay presets and custom names keep their ids', () => {
-    const form = instanceForm({
-        presets: PRESET_WORKSHOPS,
+    const instance = form({
+        presets: CATALOG_WORKSHOPS,
         selected: ['Workshop Techniek', 'Open dag robotica'],
         workshops: ['Workshop Techniek', 'Open dag robotica', 'Laser snijden'],
         ids: {
@@ -22,41 +37,41 @@ test('preset workshops stay presets and custom names keep their ids', () => {
         ],
     });
 
-    assert.deepEqual(form.selectedPresets, ['Workshop Techniek']);
-    assert.deepEqual(form.custom.map((item) => [item.name, item.included, item.id]), [
+    assert.deepEqual(instance.selectedPresets, ['Workshop Techniek']);
+    assert.deepEqual(instance.custom.map((item) => [item.name, item.included, item.id]), [
         ['Open dag robotica', true, 9],
     ]);
-    assert.deepEqual(form.selected, ['Workshop Techniek', 'Open dag robotica']);
-    assert.equal(form.submitted[0].id, 4);
-    assert.equal(form.submitted[1].id, 9);
-    assert.equal(form.options[0].id, 11);
-    assert.equal(form.options[1].text, 'Kan beter');
+    assert.deepEqual(instance.selected, ['Workshop Techniek', 'Open dag robotica']);
+    assert.equal(instance.submitted[0].id, 4);
+    assert.equal(instance.submitted[1].id, 9);
+    assert.equal(instance.options[0].id, 11);
+    assert.equal(instance.options[1].text, 'Kan beter');
 });
 
 test('renaming a custom workshop keeps its id, including names with brackets', () => {
-    const form = instanceForm({
+    const instanceFormState = form({
         rows: [{ id: 15, text: 'Open dag robotica' }],
         answerOptions: [
             { id: 21, text: 'Uitstekend', key: 'a' },
             { id: 22, text: 'Kan beter', key: 'b' },
         ],
     });
-    const item = form.custom[0];
+    const item = instanceFormState.custom[0];
 
     item.name = 'Hal]A "speciaal" [extra]';
-    form.syncCustomName(item);
+    instanceFormState.syncCustomName(item);
 
     assert.equal(item.id, 15);
-    assert.equal(form.submitted[0].id, 15);
-    assert.equal(form.submitted[0].text, 'Hal]A "speciaal" [extra]');
-    assert.deepEqual(form.options.map((option) => [option.id, option.text]), [
+    assert.equal(instanceFormState.submitted[0].id, 15);
+    assert.equal(instanceFormState.submitted[0].text, 'Hal]A "speciaal" [extra]');
+    assert.deepEqual(instanceFormState.options.map((option) => [option.id, option.text]), [
         [21, 'Uitstekend'],
         [22, 'Kan beter'],
     ]);
 });
 
 test('structured old input restores workshop ids and instance answer options', () => {
-    const form = instanceForm({
+    const instanceFormState = form({
         rows: [{ id: '15', text: 'Hal]A "speciaal"' }],
         answerOptions: [
             { id: '21', text: 'Uitstekend' },
@@ -64,125 +79,125 @@ test('structured old input restores workshop ids and instance answer options', (
         ],
     });
 
-    assert.equal(form.custom[0].id, 15);
-    assert.equal(form.submitted[0].text, 'Hal]A "speciaal"');
-    assert.deepEqual(form.options.map((option) => [option.id, option.text]), [
+    assert.equal(instanceFormState.custom[0].id, 15);
+    assert.equal(instanceFormState.submitted[0].text, 'Hal]A "speciaal"');
+    assert.deepEqual(instanceFormState.options.map((option) => [option.id, option.text]), [
         [21, 'Uitstekend'],
         [null, 'Kan beter'],
     ]);
 });
 
 test('adding a custom workshop uses the instance answer list and preserves edits', () => {
-    const form = instanceForm({ selected: [], workshops: [] });
+    const instanceFormState = form({ selected: [], workshops: [] });
 
-    form.newWorkshopName = '  Eigen keuze  ';
-    form.addCustom();
+    instanceFormState.newWorkshopName = '  Eigen keuze  ';
+    instanceFormState.addCustom();
 
-    assert.equal(form.submitted[0].text, 'Eigen keuze');
-    assert.equal(form.options.length, DEFAULT_ANSWERS.length);
+    assert.equal(instanceFormState.submitted[0].text, 'Eigen keuze');
+    assert.equal(instanceFormState.options.length, DEFAULT_ANSWERS.length);
 
-    form.options[0].text = 'Uitstekend';
-    form.options[1].text = 'Kan beter';
-    form.custom[0].name = 'Open dag robotica';
-    form.syncCustomName(form.custom[0]);
+    instanceFormState.options[0].text = 'Uitstekend';
+    instanceFormState.options[1].text = 'Kan beter';
+    instanceFormState.custom[0].name = 'Open dag robotica';
+    instanceFormState.syncCustomName(instanceFormState.custom[0]);
 
-    assert.deepEqual(form.selected, ['Open dag robotica']);
-    assert.equal(form.options[0].text, 'Uitstekend');
+    assert.deepEqual(instanceFormState.selected, ['Open dag robotica']);
+    assert.equal(instanceFormState.options[0].text, 'Uitstekend');
 });
 
 test('a preset name selects the preset instead of creating a custom workshop', () => {
-    const form = instanceForm();
+    const instanceFormState = form();
 
-    form.newWorkshopName = 'workshop techniek';
-    form.addCustom();
+    instanceFormState.newWorkshopName = 'workshop techniek';
+    instanceFormState.addCustom();
 
-    assert.deepEqual(form.selectedPresets, ['Workshop Techniek']);
-    assert.deepEqual(form.custom, []);
-    assert.equal(form.submitted[0].text, 'Workshop Techniek');
-    assert.ok(form.options.length >= 2);
+    assert.deepEqual(instanceFormState.selectedPresets, ['Workshop Techniek']);
+    assert.deepEqual(instanceFormState.custom, []);
+    assert.equal(instanceFormState.submitted[0].text, 'Workshop Techniek');
+    assert.ok(instanceFormState.options.length >= 2);
 });
 
 test('duplicate custom names are rejected and an existing row can be removed', () => {
-    const form = instanceForm();
+    const instanceFormState = form();
 
-    form.newWorkshopName = 'Eerste';
-    form.addCustom();
-    form.newWorkshopName = 'Tweede';
-    form.addCustom();
+    instanceFormState.newWorkshopName = 'Eerste';
+    instanceFormState.addCustom();
+    instanceFormState.newWorkshopName = 'Tweede';
+    instanceFormState.addCustom();
 
-    const second = form.custom.find((item) => item.name === 'Tweede');
+    const second = instanceFormState.custom.find((item) => item.name === 'Tweede');
     second.name = 'Eerste';
-    form.syncCustomName(second);
+    instanceFormState.syncCustomName(second);
 
-    assert.equal(form.workshopNotice, 'Een workshop kan maar één keer worden geselecteerd.');
+    assert.equal(instanceFormState.workshopNotice, 'Een workshop kan maar één keer worden geselecteerd.');
 
-    form.removeCustom(second);
-    assert.deepEqual(form.selected, ['Eerste']);
+    instanceFormState.removeCustom(second);
+    assert.deepEqual(instanceFormState.selected, ['Eerste']);
 });
 
 test('answer options cannot drop below two and can be added again', () => {
-    const form = instanceForm();
+    const instanceFormState = form();
 
-    while (form.options.length > 2) {
-        form.removeOption(form.options.length - 1);
+    while (instanceFormState.options.length > 2) {
+        instanceFormState.removeOption(instanceFormState.options.length - 1);
     }
 
-    form.removeOption(0);
-    assert.equal(form.options.length, 2);
+    instanceFormState.removeOption(0);
+    assert.equal(instanceFormState.options.length, 2);
 
-    form.addOption();
-    assert.equal(form.options.length, 3);
-    assert.equal(form.options[2].text, '');
+    instanceFormState.addOption();
+    assert.equal(instanceFormState.options.length, 3);
+    assert.equal(instanceFormState.options[2].text, '');
 });
 
 test('answer options cannot go above five', () => {
-    const form = instanceForm();
+    const instanceFormState = form();
 
-    form.addOption();
-    assert.equal(form.options.length, 5);
+    instanceFormState.addOption();
+    assert.equal(instanceFormState.options.length, 5);
 
-    form.addOption();
-    assert.equal(form.options.length, 5);
+    instanceFormState.addOption();
+    assert.equal(instanceFormState.options.length, 5);
 });
 
 test('archived workshops stay hidden and archive deselects a selected tile', async () => {
-    const form = instanceForm({
+    const instanceFormState = form({
         selected: ['Workshop Techniek'],
         rows: [{ id: 4, text: 'Workshop Techniek' }],
         archivedNames: ['Workshop Robotica'],
         archivedLinked: [{ id: 8, text: 'Workshop Robotica' }],
     });
 
-    assert.equal(form.presetVisible('Workshop Robotica'), false);
-    assert.equal(form.presetVisible('Workshop Techniek'), true);
-    assert.deepEqual(form.selected, ['Workshop Techniek']);
-    assert.equal(form.submitted.some((row) => row.id === 8 && row.text === 'Workshop Robotica'), true);
+    assert.equal(instanceFormState.presetVisible('Workshop Robotica'), false);
+    assert.equal(instanceFormState.presetVisible('Workshop Techniek'), true);
+    assert.deepEqual(instanceFormState.selected, ['Workshop Techniek']);
+    assert.equal(instanceFormState.submitted.some((row) => row.id === 8 && row.text === 'Workshop Robotica'), true);
 
-    await form.archiveWorkshop('Workshop Techniek', 4);
+    await instanceFormState.archiveWorkshop('Workshop Techniek', 4);
 
-    assert.equal(form.presetVisible('Workshop Techniek'), false);
-    assert.deepEqual(form.selected, []);
-    assert.equal(form.submitted.some((row) => row.id === 4 && row.text === 'Workshop Techniek'), true);
+    assert.equal(instanceFormState.presetVisible('Workshop Techniek'), false);
+    assert.deepEqual(instanceFormState.selected, []);
+    assert.equal(instanceFormState.submitted.some((row) => row.id === 4 && row.text === 'Workshop Techniek'), true);
 });
 
 test('a workshop that was not submitted can be included again with its saved id', () => {
-    const form = instanceForm({
+    const instanceFormState = form({
         selected: ['Workshop Techniek'],
         workshops: ['Workshop Techniek', 'Laser snijden'],
         ids: { 'Laser snijden': 8 },
     });
 
-    assert.equal(form.custom.length, 1);
-    assert.equal(form.custom[0].included, false);
+    assert.equal(instanceFormState.custom.length, 1);
+    assert.equal(instanceFormState.custom[0].included, false);
 
-    form.includeCustom(form.custom[0]);
+    instanceFormState.includeCustom(instanceFormState.custom[0]);
 
-    assert.equal(form.submitted[1].id, 8);
-    assert.equal(form.submitted[1].text, 'Laser snijden');
+    assert.equal(instanceFormState.submitted[1].id, 8);
+    assert.equal(instanceFormState.submitted[1].text, 'Laser snijden');
 });
 
 test('nested answer-option errors use the instance contract', () => {
-    const form = instanceForm({
+    const instanceFormState = form({
         rows: [{ text: 'Eigen keuze' }],
         fieldErrors: {
             'workshops.0.text': ['Vul een workshopnaam in.'],
@@ -191,38 +206,38 @@ test('nested answer-option errors use the instance contract', () => {
         },
     });
 
-    assert.equal(form.textMessage(form.submitted[0]), 'Vul een workshopnaam in.');
-    assert.equal(form.optionMessage(1), 'Antwoordopties moeten uniek zijn.');
-    assert.equal(form.answerOptionsMessage(), 'Voeg minimaal twee antwoordopties toe.');
+    assert.equal(instanceFormState.textMessage(instanceFormState.submitted[0]), 'Vul een workshopnaam in.');
+    assert.equal(instanceFormState.optionMessage(1), 'Antwoordopties moeten uniek zijn.');
+    assert.equal(instanceFormState.answerOptionsMessage(), 'Voeg minimaal twee antwoordopties toe.');
 });
 
 test('renaming a saved custom workshop to a preset name keeps its id', () => {
-    const form = instanceForm({
+    const instanceFormState = form({
         rows: [{ id: 15, text: 'Open dag robotica' }],
         answerOptions: [
             { id: 21, text: 'Uitstekend' },
             { id: 22, text: 'Kan beter' },
         ],
     });
-    const item = form.custom[0];
+    const item = instanceFormState.custom[0];
 
     item.name = 'workshop techniek';
-    form.syncCustomName(item);
+    instanceFormState.syncCustomName(item);
 
-    assert.equal(form.submitted[0].id, 15);
-    assert.equal(form.submitted[0].text, 'workshop techniek');
-    assert.deepEqual(form.options.map((option) => [option.id, option.text]), [
+    assert.equal(instanceFormState.submitted[0].id, 15);
+    assert.equal(instanceFormState.submitted[0].text, 'workshop techniek');
+    assert.deepEqual(instanceFormState.options.map((option) => [option.id, option.text]), [
         [21, 'Uitstekend'],
         [22, 'Kan beter'],
     ]);
 });
 
 test('submit trims custom names without dropping the workshop id', () => {
-    const form = instanceForm({
+    const instanceFormState = form({
         ids: { 'Eigen keuze': 6 },
         rows: [{ id: 6, text: 'Eigen keuze' }],
     });
-    form.custom[0].name = 'Eigen keuze ';
+    instanceFormState.custom[0].name = 'Eigen keuze ';
 
     const event = {
         prevented: false,
@@ -230,9 +245,9 @@ test('submit trims custom names without dropping the workshop id', () => {
             this.prevented = true;
         },
     };
-    form.prepareSubmit(event);
+    instanceFormState.prepareSubmit(event);
 
     assert.equal(event.prevented, false);
-    assert.equal(form.custom[0].name, 'Eigen keuze');
-    assert.equal(form.submitted[0].id, 6);
+    assert.equal(instanceFormState.custom[0].name, 'Eigen keuze');
+    assert.equal(instanceFormState.submitted[0].id, 6);
 });

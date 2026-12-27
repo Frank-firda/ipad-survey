@@ -23,16 +23,26 @@ class WorkshopArchiveController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'workshop_id' => ['nullable', 'integer'],
         ], [
             'name.required' => 'Vul een workshopnaam in.',
         ]);
 
-        Workshop::archiveByName($data['name']);
+        $workshop = isset($data['workshop_id'])
+            ? Workshop::query()->find($data['workshop_id'])
+            : Workshop::findByName($data['name']);
+
+        if (! $workshop) {
+            $workshop = Workshop::findOrCreateByName($data['name']);
+        }
+
+        $workshop->archive();
 
         if ($request->expectsJson()) {
             return response()->json([
                 'archived' => true,
-                'name' => trim($data['name']),
+                'name' => $workshop->text,
+                'workshop_id' => $workshop->id,
             ]);
         }
 
@@ -43,12 +53,24 @@ class WorkshopArchiveController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'workshop_id' => ['nullable', 'integer'],
             'from' => ['nullable', 'string', 'max:50'],
         ], [
             'name.required' => 'Vul een workshopnaam in.',
         ]);
 
-        Workshop::restoreByName($data['name']);
+        $workshop = isset($data['workshop_id'])
+            ? Workshop::query()->find($data['workshop_id'])
+            : Workshop::findByName($data['name']);
+
+        if (! $workshop) {
+            return back()
+                ->withInput()
+                ->withErrors(['name' => 'Deze workshop bestaat niet.'])
+                ->with('error', 'Deze workshop bestaat niet.');
+        }
+
+        $workshop->restore();
 
         return redirect()
             ->route('workshop-archive.index', array_filter([

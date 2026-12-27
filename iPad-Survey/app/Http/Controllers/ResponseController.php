@@ -126,7 +126,7 @@ class ResponseController extends Controller
     {
         $instanceId = $request->session()->get('kiosk_instance_id');
         $instance = $instanceId
-            ? IpadInstance::with(['workshopOptions', 'answerOptions'])->find($instanceId)
+            ? IpadInstance::with(['workshopOptions.workshop', 'answerOptions'])->find($instanceId)
             : null;
 
         if (! $instance || ! $instance->is_active) {
@@ -167,6 +167,7 @@ class ResponseController extends Controller
         }
 
         $activeWorkshops = $instance->workshopOptions()
+            ->with('workshop')
             ->get()
             ->filter(fn ($workshop) => ! $workshop->isArchived());
         $workshopRule = $activeWorkshops->isNotEmpty() ? 'required' : 'nullable';
@@ -184,7 +185,7 @@ class ResponseController extends Controller
         ]);
 
         $workshopOption = isset($data['workshop_option_id'])
-            ? $instance->workshopOptions()->find($data['workshop_option_id'])
+            ? $instance->workshopOptions()->with('workshop')->find($data['workshop_option_id'])
             : null;
         $answerOption = $instance->answerOptions()->find($data['answer_option_id']);
 
@@ -217,15 +218,10 @@ class ResponseController extends Controller
                         $attributes,
                     );
 
-                    if ($response->wasRecentlyCreated) {
-                        $instance->update(['last_seen_at' => now()]);
-                    }
-
                     return;
                 }
 
                 $instance->responses()->create($attributes);
-                $instance->update(['last_seen_at' => now()]);
             });
         } catch (UniqueConstraintViolationException $exception) {
             if (! $clientUuid || ! Response::query()->where('client_uuid', $clientUuid)->exists()) {

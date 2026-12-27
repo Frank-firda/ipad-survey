@@ -18,7 +18,10 @@ class WorkshopArchiveTest extends TestCase
     {
         $this->assertTrue(Schema::hasTable('workshops'));
         $this->assertTrue(Schema::hasColumn('workshops', 'archived_at'));
-        $this->assertTrue(Schema::hasColumn('workshop_options', 'archived_at'));
+        $this->assertTrue(Schema::hasColumn('workshop_options', 'workshop_id'));
+        $this->assertFalse(Schema::hasColumn('workshop_options', 'archived_at'));
+        $this->assertFalse(Schema::hasColumn('ipad_instances', 'last_seen_at'));
+        $this->assertFalse(Schema::hasTable('departments'));
     }
 
     public function test_archive_hides_a_workshop_for_every_instance_and_keeps_rows(): void
@@ -31,11 +34,12 @@ class WorkshopArchiveTest extends TestCase
             ->post(route('workshop-archive.archive'), ['name' => 'Workshop Techniek'])
             ->assertRedirect();
 
-        $this->assertNotNull($firstWorkshop->fresh()->archived_at);
-        $this->assertNotNull($secondWorkshop->fresh()->archived_at);
+        $this->assertTrue($firstWorkshop->fresh()->load('workshop')->isArchived());
+        $this->assertTrue($secondWorkshop->fresh()->load('workshop')->isArchived());
+        $this->assertNotNull(Workshop::findByName('Workshop Techniek')?->archived_at);
         $this->assertDatabaseHas('workshop_options', ['id' => $firstWorkshop->id, 'text' => 'Workshop Techniek']);
         $this->assertDatabaseHas('workshop_options', ['id' => $secondWorkshop->id, 'text' => 'Workshop Techniek']);
-        $this->assertTrue(Workshop::isArchived('workshop techniek'));
+        $this->assertNotNull(\App\Models\Workshop::findByName('Workshop Techniek')?->archived_at);
 
         $this->get(route('ipad-instances.create'))
             ->assertOk()
@@ -69,8 +73,8 @@ class WorkshopArchiveTest extends TestCase
             ])
             ->assertRedirect(route('workshop-archive.index', ['from' => 'create']));
 
-        $this->assertNull($workshop->fresh()->archived_at);
-        $this->assertFalse(Workshop::isArchived('Workshop Techniek'));
+        $this->assertFalse($workshop->fresh()->load('workshop')->isArchived());
+        $this->assertNull(Workshop::findByName('Workshop Techniek')?->archived_at);
 
         $this->get(route('ipad-instances.create'))
             ->assertOk()
@@ -158,7 +162,7 @@ class WorkshopArchiveTest extends TestCase
             'id' => $archived->id,
             'text' => 'Workshop Techniek',
         ]);
-        $this->assertNotNull($archived->fresh()->archived_at);
+        $this->assertTrue($archived->fresh()->load('workshop')->isArchived());
     }
 
     public function test_old_responses_stay_visible_after_archiving(): void

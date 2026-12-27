@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
-
 class DatabaseSeeder extends Seeder
 {
     /**
@@ -22,7 +21,7 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $this->call([
-            DepartmentSeeder::class,
+            WorkshopSeeder::class,
             IpadInstanceSeeder::class,
             WorkshopOptionSeeder::class,
             AnswerOptionSeeder::class,

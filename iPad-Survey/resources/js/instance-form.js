@@ -1,11 +1,3 @@
-export const PRESET_WORKSHOPS = [
-    'Workshop Software Development',
-    'Workshop Media & Design',
-    'Workshop Techniek',
-    'Workshop Zorg & Welzijn',
-    'Workshop Ondernemen',
-];
-
 export const DEFAULT_ANSWERS = [
     'Zeer ontevreden',
     'Ontevreden',
@@ -68,9 +60,9 @@ function isStructured(rows) {
  * submit only id and text via workshops[i][id] and workshops[i][text].
  */
 export function instanceForm(config = {}) {
-    const presets = Array.isArray(config.presets) && config.presets.length > 0
+    const presets = Array.isArray(config.presets)
         ? config.presets.map((name) => normalize(name)).filter(Boolean)
-        : [...PRESET_WORKSHOPS];
+        : [];
     const ids = config.ids && typeof config.ids === 'object' ? config.ids : {};
     const selectedList = Array.isArray(config.selected) ? config.selected : [];
     const catalog = Array.isArray(config.workshops) ? config.workshops : [];

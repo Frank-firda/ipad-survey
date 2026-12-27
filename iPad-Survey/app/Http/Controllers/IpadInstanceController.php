@@ -6,6 +6,7 @@ use App\Models\IpadInstance;
 use App\Models\Workshop;
 use App\Models\WorkshopOption;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,14 +18,6 @@ use Illuminate\View\View;
 
 class IpadInstanceController extends Controller
 {
-    private const WORKSHOPS = [
-        'Workshop Software Development',
-        'Workshop Media & Design',
-        'Workshop Techniek',
-        'Workshop Zorg & Welzijn',
-        'Workshop Ondernemen',
-    ];
-
     /**
      * @var list<string>
      */
@@ -55,16 +48,16 @@ class IpadInstanceController extends Controller
 
     public function create(): View
     {
-        Workshop::ensureCatalog();
         $ipadInstance = null;
+        $catalog = Workshop::activeCatalog();
         $workshopRows = $this->workshopRows(null);
         $archivedLinked = [];
         $archivedNames = Workshop::archivedNames();
         $selectedWorkshops = $this->selectedWorkshopNames(null, $workshopRows);
-        $workshops = $this->workshopCatalog(null, $selectedWorkshops);
+        $workshops = $catalog->pluck('text')->all();
         $answerOptionRows = $this->answerOptionRows(null);
         $createdInstance = session('created_instance_id')
-            ? IpadInstance::with(['workshopOptions', 'answerOptions'])->find(session('created_instance_id'))
+            ? IpadInstance::with(['workshopOptions.workshop', 'answerOptions'])->find(session('created_instance_id'))
             : null;
 
         return view('ipad-instances.form', compact(
@@ -101,6 +94,10 @@ class IpadInstanceController extends Controller
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (QueryException $exception) {
+            if (! $this->isConstraintViolation($exception)) {
+                throw $exception;
+            }
+
             Log::error('Failed to create an iPad instance.', ['exception' => $exception]);
 
             return back()
@@ -116,7 +113,7 @@ class IpadInstanceController extends Controller
     public function show(IpadInstance $ipadInstance): View
     {
         $ipadInstance->load([
-            'workshopOptions',
+            'workshopOptions.workshop',
             'answerOptions',
             'responses' => fn ($query) => $query->with('answerOption', 'workshopOption')->latest('created_at')->limit(10),
         ]);
@@ -127,20 +124,20 @@ class IpadInstanceController extends Controller
 
     public function edit(IpadInstance $ipadInstance): View
     {
-        Workshop::ensureCatalog();
-        $ipadInstance->load(['workshopOptions', 'answerOptions']);
+        $ipadInstance->load(['workshopOptions.workshop', 'answerOptions']);
+        $catalog = Workshop::activeCatalog();
         $allRows = $this->workshopRows($ipadInstance, includeArchived: true);
         $workshopRows = array_values(array_filter(
             $allRows,
-            fn (array $row) => ! Workshop::isArchived($row['text']),
+            fn (array $row) => ! ($row['archived'] ?? false),
         ));
         $archivedLinked = array_values(array_filter(
             $allRows,
-            fn (array $row) => Workshop::isArchived($row['text']),
+            fn (array $row) => (bool) ($row['archived'] ?? false),
         ));
         $archivedNames = Workshop::archivedNames();
         $selectedWorkshops = $this->selectedWorkshopNames($ipadInstance, $workshopRows);
-        $workshops = $this->workshopCatalog($ipadInstance, $selectedWorkshops);
+        $workshops = $catalog->pluck('text')->all();
         $answerOptionRows = $this->answerOptionRows($ipadInstance);
         $createdInstance = null;
 
@@ -181,6 +178,16 @@ class IpadInstanceController extends Controller
             });
         } catch (ValidationException $exception) {
             throw $exception;
+        } catch (QueryException $exception) {
+            if (! $this->isConstraintViolation($exception)) {
+                throw $exception;
+            }
+
+            Log::error('Failed to update an iPad instance.', ['exception' => $exception]);
+
+            return back()
+                ->withInput()
+                ->with('error', 'De iPad-instantie kon niet worden bijgewerkt. Probeer het opnieuw.');
         }
 
         return redirect()
@@ -231,6 +238,7 @@ class IpadInstanceController extends Controller
             : [];
 
         if ($instance) {
+            $instance->loadMissing('workshopOptions.workshop');
             $workshops = $this->keepArchivedWorkshops($instance, is_array($workshops) ? $workshops : []);
         }
 
@@ -266,6 +274,7 @@ class IpadInstanceController extends Controller
             'question_text' => ['sometimes', 'required', 'string', 'max:1000'],
             'workshops' => ['required', 'array', 'min:1', 'max:50'],
             'workshops.*.id' => ['nullable', 'integer'],
+            'workshops.*.workshop_id' => ['nullable', 'integer'],
             'workshops.*.text' => ['required', 'string', 'max:255'],
             'answer_options' => ['required', 'array', 'min:2', 'max:5'],
             'answer_options.*.id' => ['nullable', 'integer'],
@@ -277,10 +286,11 @@ class IpadInstanceController extends Controller
             'header_text.max' => 'De koptekst mag maximaal 1000 tekens bevatten.',
             'question_text.required' => 'Vul de vraagtekst in.',
             'question_text.max' => 'De vraagtekst mag maximaal 1000 tekens bevatten.',
-            'workshops.required' => 'Selecteer minimaal één workshop.',
-            'workshops.min' => 'Selecteer minimaal één workshop.',
+            'workshops.required' => 'Kies minimaal één workshop.',
+            'workshops.min' => 'Kies minimaal één workshop.',
             'workshops.max' => 'Een instantie kan maximaal 50 workshops hebben.',
             'workshops.*.id.integer' => 'Een workshop hoort niet bij deze instantie.',
+            'workshops.*.workshop_id.integer' => 'Deze workshop is niet geldig.',
             'workshops.*.text.required' => 'Vul een workshopnaam in.',
             'workshops.*.text.max' => 'Een workshopnaam mag maximaal 255 tekens bevatten.',
             'answer_options.required' => 'Voeg minimaal twee antwoordopties toe.',
@@ -305,22 +315,21 @@ class IpadInstanceController extends Controller
 
     /**
      * @param  list<array<string, mixed>>  $workshops
-     */
-    /**
-     * @param  list<array<string, mixed>>  $workshops
      * @return array<string, list<string>>
      */
     private function workshopBoundaryErrors(array $workshops, ?IpadInstance $instance): array
     {
         $ownedWorkshops = $instance
-            ? $instance->workshopOptions()->get()->keyBy('id')
+            ? $instance->workshopOptions()->with('workshop')->get()->keyBy('id')
             : collect();
         $errors = [];
         $seenTexts = [];
         $seenWorkshopIds = [];
+        $seenCatalogIds = [];
 
         foreach ($workshops as $index => $row) {
             $id = isset($row['id']) && $row['id'] !== '' ? (int) $row['id'] : null;
+            $catalogId = isset($row['workshop_id']) && $row['workshop_id'] !== '' ? (int) $row['workshop_id'] : null;
             $text = mb_strtolower(trim((string) ($row['text'] ?? '')));
 
             if ($text !== '') {
@@ -343,10 +352,36 @@ class IpadInstanceController extends Controller
                 }
             }
 
-            $owned = $id ? $ownedWorkshops->get($id) : null;
-            $alreadyLinked = $owned && Workshop::normalize($owned->text) === $text;
+            if ($catalogId) {
+                if (isset($seenCatalogIds[$catalogId])) {
+                    $errors["workshops.{$index}.workshop_id"] = 'Een workshop kan maar één keer worden geselecteerd.';
+                }
 
-            if ($text !== '' && Workshop::isArchived((string) ($row['text'] ?? '')) && ! $alreadyLinked) {
+                $seenCatalogIds[$catalogId] = true;
+
+                if (! Workshop::query()->whereKey($catalogId)->exists()) {
+                    $errors["workshops.{$index}.workshop_id"] = 'Deze workshop is niet geldig.';
+                }
+            }
+
+            $owned = $id ? $ownedWorkshops->get($id) : null;
+            $catalog = $catalogId
+                ? Workshop::query()->find($catalogId)
+                : ($owned?->workshop ?? Workshop::findByName((string) ($row['text'] ?? '')));
+
+            if (! $catalogId && ! $owned) {
+                $insensitive = Workshop::findByNameInsensitive((string) ($row['text'] ?? ''));
+
+                if ($insensitive && $insensitive->text !== trim((string) ($row['text'] ?? ''))) {
+                    $errors["workshops.{$index}.text"] = 'Er bestaat al een workshop met deze naam.';
+                }
+            }
+            $alreadyLinked = $owned && (
+                ($catalog && (int) $owned->workshop_id === (int) $catalog->id)
+                || mb_strtolower(trim((string) $owned->text)) === $text
+            );
+
+            if ($catalog?->isArchived() && ! $alreadyLinked) {
                 $errors["workshops.{$index}.text"] = 'Deze workshop is gearchiveerd.';
             }
         }
@@ -419,6 +454,10 @@ class IpadInstanceController extends Controller
             if (array_key_exists('id', $row) && ($row['id'] === '' || $row['id'] === null)) {
                 $workshops[$index]['id'] = null;
             }
+
+            if (array_key_exists('workshop_id', $row) && ($row['workshop_id'] === '' || $row['workshop_id'] === null)) {
+                $workshops[$index]['workshop_id'] = null;
+            }
         }
 
         return $workshops;
@@ -431,6 +470,7 @@ class IpadInstanceController extends Controller
     private function keepArchivedWorkshops(IpadInstance $instance, array $workshops): array
     {
         $seenIds = [];
+        $seenCatalogIds = [];
         $seenTexts = [];
 
         foreach ($workshops as $row) {
@@ -442,7 +482,11 @@ class IpadInstanceController extends Controller
                 $seenIds[(int) $row['id']] = true;
             }
 
-            $text = Workshop::normalize((string) ($row['text'] ?? ''));
+            if (isset($row['workshop_id']) && $row['workshop_id'] !== '' && $row['workshop_id'] !== null) {
+                $seenCatalogIds[(int) $row['workshop_id']] = true;
+            }
+
+            $text = mb_strtolower(trim((string) ($row['text'] ?? '')));
 
             if ($text !== '') {
                 $seenTexts[$text] = true;
@@ -454,12 +498,17 @@ class IpadInstanceController extends Controller
                 continue;
             }
 
-            if (isset($seenIds[$workshop->id]) || isset($seenTexts[Workshop::normalize($workshop->text)])) {
+            if (
+                isset($seenIds[$workshop->id])
+                || ($workshop->workshop_id && isset($seenCatalogIds[$workshop->workshop_id]))
+                || isset($seenTexts[mb_strtolower(trim((string) $workshop->text))])
+            ) {
                 continue;
             }
 
             $workshops[] = [
                 'id' => $workshop->id,
+                'workshop_id' => $workshop->workshop_id,
                 'text' => $workshop->text,
             ];
         }
@@ -496,17 +545,27 @@ class IpadInstanceController extends Controller
     /**
      * Rows the admin form can render without using the workshop name as an array key.
      *
-     * @return list<array{id: int|null, text: string}>
+     * @return list<array{id: int|null, workshop_id: int|null, text: string, archived: bool}>
      */
     private function workshopRows(?IpadInstance $instance, bool $includeArchived = false): array
     {
         $old = old('workshops');
 
         if (is_array($old) && $this->isStructuredWorkshopList($old)) {
-            return collect($old)->map(fn ($row) => [
-                'id' => isset($row['id']) && $row['id'] !== '' ? (int) $row['id'] : null,
-                'text' => trim((string) ($row['text'] ?? '')),
-            ])->filter(fn (array $row) => $includeArchived || ! Workshop::isArchived($row['text']))
+            return collect($old)->map(function ($row) {
+                $text = trim((string) ($row['text'] ?? ''));
+                $catalogId = isset($row['workshop_id']) && $row['workshop_id'] !== '' ? (int) $row['workshop_id'] : null;
+                $catalog = $catalogId
+                    ? Workshop::query()->find($catalogId)
+                    : Workshop::findByName($text);
+
+                return [
+                    'id' => isset($row['id']) && $row['id'] !== '' ? (int) $row['id'] : null,
+                    'workshop_id' => $catalog?->id ?? $catalogId,
+                    'text' => $text,
+                    'archived' => (bool) $catalog?->isArchived(),
+                ];
+            })->filter(fn (array $row) => $includeArchived || ! $row['archived'])
                 ->values()
                 ->all();
         }
@@ -519,7 +578,9 @@ class IpadInstanceController extends Controller
             ->filter(fn (WorkshopOption $workshop) => $includeArchived || ! $workshop->isArchived())
             ->map(fn (WorkshopOption $workshop) => [
                 'id' => $workshop->id,
-                'text' => $workshop->text,
+                'workshop_id' => $workshop->workshop_id,
+                'text' => $workshop->workshop?->text ?? $workshop->text,
+                'archived' => $workshop->isArchived(),
             ])->values()->all();
     }
 
@@ -551,7 +612,7 @@ class IpadInstanceController extends Controller
     }
 
     /**
-     * @param  list<array{id: int|null, text: string, answer_options: list<array{id: int|null, text: string}>}>  $workshopRows
+     * @param  list<array{id: int|null, text: string}>  $workshopRows
      * @return list<string>
      */
     private function selectedWorkshopNames(?IpadInstance $instance, array $workshopRows): array
@@ -584,63 +645,57 @@ class IpadInstanceController extends Controller
     }
 
     /**
-     * Preset workshop names plus any names already stored or submitted, so the
-     * existing checkbox form can still render custom workshops.
-     *
-     * @param  list<string>  $selectedWorkshops
-     * @return list<string>
-     */
-    private function workshopCatalog(?IpadInstance $instance, array $selectedWorkshops): array
-    {
-        $current = $instance?->workshopOptions->pluck('text')->all() ?? [];
-        $names = [];
-
-        foreach ([...self::WORKSHOPS, ...$current, ...$selectedWorkshops] as $name) {
-            if (! is_string($name)) {
-                continue;
-            }
-
-            $name = trim($name);
-
-            if ($name === '' || in_array($name, $names, true) || Workshop::isArchived($name)) {
-                continue;
-            }
-
-            $names[] = $name;
-        }
-
-        return $names;
-    }
-
-    /**
-     * @param  list<array{id?: int|null, text: string}>  $workshops
+     * @param  list<array{id?: int|null, workshop_id?: int|null, text: string}>  $workshops
      */
     private function syncWorkshops(IpadInstance $instance, array $workshops): void
     {
-        $existing = $instance->workshopOptions()->get()->keyBy('id');
+        $existing = $instance->workshopOptions()->with('workshop')->get()->keyBy('id');
         $keep = [];
 
         foreach ($workshops as $index => $row) {
             $id = isset($row['id']) && $row['id'] !== '' ? (int) $row['id'] : null;
-            $workshop = $id ? $existing->get($id) : null;
+            $catalogId = isset($row['workshop_id']) && $row['workshop_id'] !== '' ? (int) $row['workshop_id'] : null;
+            $option = $id ? $existing->get($id) : null;
 
-            if ($id && ! $workshop) {
+            if ($id && ! $option) {
                 throw ValidationException::withMessages([
                     "workshops.{$index}.id" => 'Een workshop hoort niet bij deze instantie.',
                 ]);
             }
 
-            if ($workshop) {
-                $workshop->update(['text' => $row['text']]);
-            } else {
-                $workshop = $instance->workshopOptions()->create(['text' => $row['text']]);
+            $catalog = $this->resolveCatalogWorkshop($row, $option, $catalogId);
+
+            if (! $option) {
+                $option = $existing->first(
+                    fn (WorkshopOption $owned) => (int) $owned->workshop_id === (int) $catalog->id,
+                );
             }
 
-            Workshop::remember($workshop->text);
-            $keep[] = $workshop->id;
+            if ($option) {
+                if ((int) $option->workshop_id !== (int) $catalog->id) {
+                    $option->update([
+                        'workshop_id' => $catalog->id,
+                        'text' => $catalog->text,
+                    ]);
+                } elseif (trim((string) $row['text']) !== $catalog->text) {
+                    $this->renameCatalogWorkshop($catalog, trim((string) $row['text']), $index);
+                    $option->refresh();
+                }
+            } else {
+                if (trim((string) $row['text']) !== $catalog->text && ! $catalogId) {
+                    $this->renameCatalogWorkshop($catalog, trim((string) $row['text']), $index);
+                }
+
+                $option = $instance->workshopOptions()->create([
+                    'workshop_id' => $catalog->id,
+                    'text' => $catalog->fresh()->text,
+                ]);
+            }
+
+            $keep[] = $option->id;
         }
 
-        $instance->workshopOptions()->whereNotIn('id', $keep)->get()->each(function (WorkshopOption $workshop) use (&$keep): void {
+        $instance->workshopOptions()->with('workshop')->whereNotIn('id', $keep)->get()->each(function (WorkshopOption $workshop) use (&$keep): void {
             if ($workshop->isArchived()) {
                 $keep[] = $workshop->id;
 
@@ -655,6 +710,62 @@ class IpadInstanceController extends Controller
 
             $workshop->delete();
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function resolveCatalogWorkshop(array $row, ?WorkshopOption $option, ?int $catalogId): Workshop
+    {
+        if ($catalogId) {
+            $catalog = Workshop::query()->find($catalogId);
+
+            if (! $catalog) {
+                throw ValidationException::withMessages([
+                    'workshops' => 'Deze workshop is niet geldig.',
+                ]);
+            }
+
+            return $catalog;
+        }
+
+        if ($option?->workshop) {
+            return $option->workshop;
+        }
+
+        $text = trim((string) ($row['text'] ?? ''));
+        $existing = Workshop::findByName($text);
+
+        if ($existing) {
+            return $existing;
+        }
+
+        $insensitive = Workshop::findByNameInsensitive($text);
+
+        if ($insensitive) {
+            throw ValidationException::withMessages([
+                'workshops' => 'Er bestaat al een workshop met deze naam.',
+            ]);
+        }
+
+        return Workshop::findOrCreateByName($text);
+    }
+
+    private function renameCatalogWorkshop(Workshop $catalog, string $text, int $index): void
+    {
+        if ($text === '' || $text === $catalog->text) {
+            return;
+        }
+
+        $taken = Workshop::findByNameInsensitive($text);
+
+        if ($taken && (int) $taken->id !== (int) $catalog->id) {
+            throw ValidationException::withMessages([
+                "workshops.{$index}.text" => 'Er bestaat al een workshop met deze naam.',
+            ]);
+        }
+
+        $catalog->renameTo($text);
     }
 
     /**
@@ -702,6 +813,17 @@ class IpadInstanceController extends Controller
 
             $option->delete();
         });
+    }
+
+    private function isConstraintViolation(QueryException $exception): bool
+    {
+        if ($exception instanceof UniqueConstraintViolationException) {
+            return true;
+        }
+
+        $sqlState = (string) ($exception->errorInfo[0] ?? '');
+
+        return str_starts_with($sqlState, '23');
     }
 
     private function newPairingCode(): string

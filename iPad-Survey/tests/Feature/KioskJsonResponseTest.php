@@ -141,7 +141,6 @@ class KioskJsonResponseTest extends TestCase
 
         $this->assertSame(1, Response::query()->where('client_uuid', $uuid)->count());
         $this->assertSame('Tevreden', Response::query()->where('client_uuid', $uuid)->value('answer_text'));
-        $this->assertNotNull($instance->fresh()->last_seen_at);
 
         $this->flushHeaders()
             ->post(route('kiosk.response.store'), $payload)
