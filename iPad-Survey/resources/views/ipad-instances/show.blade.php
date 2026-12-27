@@ -14,10 +14,15 @@
 
         <x-page-heading :title="$ipadInstance->name" :description="$ipadInstance->description">
             <x-slot name="actions">
-                <a href="{{ route('ipad-instances.index') }}" class="btn-secondary gap-[7px] px-3 text-[12px]">
-                    <svg class="h-[15px] w-[15px]" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    Terug naar overzicht
-                </a>
+                <div class="flex flex-wrap items-center justify-end gap-2">
+                    <a href="{{ route('responses.export', ['instance' => $ipadInstance->id]) }}" class="btn-primary" aria-label="Exporteer naar Excel">
+                        Exporteer naar Excel
+                    </a>
+                    <a href="{{ route('ipad-instances.index') }}" class="btn-secondary gap-[7px] px-3 text-[12px]">
+                        <svg class="h-[15px] w-[15px]" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        Terug naar overzicht
+                    </a>
+                </div>
             </x-slot>
         </x-page-heading>
 

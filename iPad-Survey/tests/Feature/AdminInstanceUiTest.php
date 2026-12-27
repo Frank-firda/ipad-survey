@@ -77,6 +77,12 @@ class AdminInstanceUiTest extends TestCase
         $activePage->assertOk();
         $activePage->assertSee('>Actief<', false);
         $activePage->assertSee('Deactiveren');
+        $activePage->assertSee('Exporteer naar Excel');
+        $activePage->assertSee(route('responses.export', ['instance' => $active->id]), false);
+        $this->assertMatchesRegularExpression(
+            '/<a[^>]*href="'.preg_quote(route('responses.export', ['instance' => $active->id]), '/').'"[^>]*aria-label="Exporteer naar Excel"/',
+            $activeHtml,
+        );
         $activePage->assertSee('Weet je zeker dat je');
         $activePage->assertSee($active->name);
         $activePage->assertSee('permanent wilt verwijderen');

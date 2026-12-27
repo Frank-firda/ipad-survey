@@ -22,6 +22,16 @@ export const INVALID_NOTICE = 'Dit antwoord is niet geldig en is niet bewaard.';
 
 export const CSRF_NOTICE = 'De sessie is verlopen. Vernieuw de pagina om verder te gaan.';
 
+export function waitingQueueLabel(count) {
+    const total = Math.max(0, Number(count) || 0);
+
+    if (total === 1) {
+        return '1 antwoord wacht op verzending';
+    }
+
+    return `${total} antwoorden wachten op verzending`;
+}
+
 const STORAGE_PROBE_KEY = '__kiosk_survey_probe__';
 
 export function ratingKey(text) {
@@ -460,6 +470,34 @@ export function kioskSurvey(config = {}) {
         return item;
     }
 
+    function recoverParked() {
+        const parked = readParked();
+
+        if (parked.length === 0) {
+            return 0;
+        }
+
+        const queue = readQueue();
+        const seen = new Set(queue.map((item) => item.id));
+
+        for (const item of parked) {
+            if (seen.has(item.id)) {
+                continue;
+            }
+
+            queue.push({
+                ...item,
+                attempts: 0,
+            });
+            seen.add(item.id);
+        }
+
+        writeQueue(queue);
+        writeParked([]);
+
+        return parked.length;
+    }
+
     function clearOfflineNotice() {
         if (readQueue().length > 0) {
             return;
@@ -487,6 +525,8 @@ export function kioskSurvey(config = {}) {
         notice: '',
         sending: false,
         pending: null,
+        waitingCount: 0,
+        waitingLabel: waitingQueueLabel(0),
         answers: Array.isArray(config.answers) ? config.answers : [],
         action: config.action ? String(config.action) : '',
         init() {
@@ -495,6 +535,8 @@ export function kioskSurvey(config = {}) {
             }
 
             this.bindOnline();
+            this.recoverParkedResponses();
+            this.refreshWaiting();
             this.revealQueuedNotice();
             this.flushQueue();
         },
@@ -517,6 +559,7 @@ export function kioskSurvey(config = {}) {
             }
 
             onOnline = () => {
+                this.recoverParkedResponses();
                 this.cancelRetry();
                 this.flushQueue();
             };
@@ -673,8 +716,33 @@ export function kioskSurvey(config = {}) {
             const item = enqueue(payload);
             this.notice = OFFLINE_NOTICE;
             this.resetChoice();
+            this.refreshWaiting();
 
             return item;
+        },
+        refreshWaiting() {
+            try {
+                this.waitingCount = readQueue().length + readParked().length;
+            } catch {
+                this.waitingCount = 0;
+            }
+
+            this.waitingLabel = waitingQueueLabel(this.waitingCount);
+        },
+        recoverParkedResponses() {
+            try {
+                recoverParked();
+            } catch {
+                // Keep parked items in place when recovery cannot write storage.
+            }
+
+            this.refreshWaiting();
+        },
+        retryWaiting() {
+            this.recoverParkedResponses();
+            this.cancelRetry();
+
+            return this.flushQueue();
         },
         resetChoice() {
             this.sending = false;
@@ -712,6 +780,8 @@ export function kioskSurvey(config = {}) {
                     clearOfflineNotice.call(this);
                 }
 
+                this.refreshWaiting();
+
                 return 'continue';
             }
 
@@ -724,6 +794,8 @@ export function kioskSurvey(config = {}) {
                     this.resetChoice();
                 }
 
+                this.refreshWaiting();
+
                 return 'continue';
             }
 
@@ -735,6 +807,7 @@ export function kioskSurvey(config = {}) {
 
                 this.notice = UNPAIRED_NOTICE;
                 this.sending = false;
+                this.refreshWaiting();
                 this.goHome();
 
                 return 'stop';
@@ -748,6 +821,7 @@ export function kioskSurvey(config = {}) {
 
                 this.notice = OFFLINE_NOTICE;
                 this.sending = false;
+                this.refreshWaiting();
                 this.requestReload();
 
                 return 'stop';
@@ -765,6 +839,7 @@ export function kioskSurvey(config = {}) {
                 }
 
                 this.notice = readQueue().length > 0 ? OFFLINE_NOTICE : PARKED_NOTICE;
+                this.refreshWaiting();
 
                 if (!fromQueue) {
                     this.resetChoice();
@@ -774,6 +849,7 @@ export function kioskSurvey(config = {}) {
             }
 
             this.notice = OFFLINE_NOTICE;
+            this.refreshWaiting();
 
             if (!fromQueue) {
                 this.resetChoice();
@@ -817,6 +893,7 @@ export function kioskSurvey(config = {}) {
 
                 if (!next) {
                     clearOfflineNotice.call(this);
+                    this.refreshWaiting();
 
                     return;
                 }
@@ -859,6 +936,7 @@ export function kioskSurvey(config = {}) {
                         flushPromise = null;
                     }
 
+                    this.refreshWaiting();
                     markDone();
                 });
 

@@ -5,8 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $instance->question_text ?: 'Feedback geven' }} · iPad Survey</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body
@@ -58,6 +56,22 @@
                 {{ $instance->question_text ?: 'Aan welke workshop heb je meegedaan?' }}
             </h1>
         </header>
+
+        <div
+            x-cloak
+            x-show="waitingCount > 0"
+            class="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-[#dcdcdc] bg-white px-4 py-1.5 text-center text-xs font-medium text-[#4f6261]"
+            aria-live="polite"
+            aria-atomic="true"
+        >
+            <span x-text="waitingLabel"></span>
+            <button
+                type="button"
+                class="min-h-8 rounded-sm px-2 py-1 underline underline-offset-2 hover:text-[#242424] focus:outline-none focus:ring-2 focus:ring-[#242424] focus:ring-offset-2"
+                aria-label="Wachtende antwoorden opnieuw versturen"
+                @click="retryWaiting()"
+            >Opnieuw versturen</button>
+        </div>
 
         @foreach ($kioskPrompts as $key => $prompt)
             <div
