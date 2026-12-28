@@ -46,7 +46,7 @@
             ['label' => $isEditing ? 'Instantie aanpassen' : 'Nieuwe instantie'],
         ]" />
 
-        <main class="px-4 pb-8 pt-[30px] sm:px-6 lg:px-[68px]">
+        <main class="px-4 pb-8 pt-[30px] sm:px-5 xl:px-10">
             <x-page-heading
                 :title="$isEditing ? 'iPad-instantie aanpassen' : 'Nieuwe iPad-instantie aanmaken'"
                 :description="$isEditing
@@ -133,13 +133,13 @@
                     <div class="grid gap-[7px] sm:grid-cols-2">
                         @foreach ($presetWorkshops as $workshop)
                             @continue(in_array($workshop, $archivedNames ?? [], true))
-                            <div x-show="presetVisible(@js($workshop))" class="flex h-10 items-center gap-2 border px-[11px] text-[13px] leading-[18px] text-firda-ink" :class="selectedPresets.includes(@js($workshop)) ? 'border-firda-primary bg-firda-mist font-semibold' : 'border-firda-line bg-white font-medium'">
+                            <div x-show="presetVisible(@js($workshop))" class="flex min-h-10 items-center gap-2 border px-[11px] py-1.5 text-[13px] leading-[18px] text-firda-ink" :class="selectedPresets.includes(@js($workshop)) ? 'border-firda-primary bg-firda-mist font-semibold' : 'border-firda-line bg-white font-medium'">
                                 <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                                     <input type="checkbox" value="{{ $workshop }}" x-model="selectedPresets" @change="syncSelected(); if (selected.length > 0) previewVisible = true" class="sr-only">
                                     <span class="grid h-[17px] w-[17px] shrink-0 place-items-center border" :class="selectedPresets.includes(@js($workshop)) ? 'border-firda-primary bg-firda-primary text-white' : 'border-firda-stroke bg-white'">
                                         <svg x-cloak x-show="selectedPresets.includes(@js($workshop))" class="h-3 w-3" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2.5 7.2 5.4 10 11.5 3.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                     </span>
-                                    <span class="truncate">{{ $workshop }}</span>
+                                    <span class="break-words">{{ $workshop }}</span>
                                 </label>
                                 <button type="button" class="btn-secondary h-7 shrink-0 px-2 text-[11px]" @click="archiveWorkshop(@js($workshop), presetIds[@js($workshop)] ?? null)">Archiveren</button>
                             </div>

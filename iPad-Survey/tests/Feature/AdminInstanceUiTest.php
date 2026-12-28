@@ -42,6 +42,8 @@ class AdminInstanceUiTest extends TestCase
         $activePage->assertSee('Weet je zeker dat je');
         $activePage->assertSee('permanent wilt verwijderen');
         $activePage->assertSee('Een instantie met antwoorden kan niet worden verwijderd.');
+        $activePage->assertSee('xl:ml-[232px]', false);
+        $activePage->assertSee('xl:grid-cols-subgrid', false);
         $activePage->assertSee('Dit kan niet ongedaan worden gemaakt.');
         $activePage->assertDontSee('Alle gekoppelde workshops en antwoorden worden ook verwijderd.');
         $activePage->assertSee('role="dialog"', false);

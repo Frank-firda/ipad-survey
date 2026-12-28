@@ -99,10 +99,14 @@
         ></div>
 
         @if ($instance->workshopOptions->isNotEmpty())
-            <fieldset class="grid min-h-0 flex-1" style="grid-template-columns: repeat({{ $instance->workshopOptions->count() }}, minmax(0, 1fr));">
+            @php
+                $workshopCount = $instance->workshopOptions->count();
+                $workshopColumns = $workshopCount > 4 ? (int) ceil($workshopCount / 2) : max($workshopCount, 1);
+            @endphp
+            <fieldset class="grid min-h-0 flex-1" style="grid-template-columns: repeat({{ $workshopColumns }}, minmax(0, 1fr));">
                 <legend class="sr-only">Workshop</legend>
                 @foreach ($instance->workshopOptions as $workshop)
-                    <label class="flex cursor-pointer touch-manipulation flex-col items-center justify-center gap-3 border-b border-[#b8b8b8] px-3 py-4 text-center text-[18px] leading-normal text-[#242424] {{ $loop->first ? '' : 'border-l' }}" :class="workshopId === '{{ $workshop->id }}' ? 'bg-[#e8e8e8] font-semibold' : 'bg-white font-normal'">
+                    <label class="flex cursor-pointer touch-manipulation flex-col items-center justify-center gap-3 border-b border-[#8d8d8d] px-3 py-4 text-center text-[18px] leading-normal text-[#242424] {{ $loop->first ? '' : 'border-l' }}" :class="workshopId === '{{ $workshop->id }}' ? 'bg-[#cfe0de] font-semibold ring-2 ring-inset ring-[#242424]' : 'bg-white font-normal'">
                         <input
                             type="radio"
                             name="workshop_option_id"
@@ -112,7 +116,7 @@
                             @change="chooseWorkshop($event.target.value)"
                             :checked="workshopId === '{{ $workshop->id }}'"
                         >
-                        <span>{{ $workshop->text }}</span>
+                        <span class="break-words px-1">{{ $workshop->text }}</span>
                         <span class="grid size-[22px] place-items-center rounded-full border-[1.5px] border-[#b8b8b8]" aria-hidden="true">
                             <span class="size-2.5 rounded-full bg-[#242424]" :class="workshopId === '{{ $workshop->id }}' ? 'opacity-100' : 'opacity-0'"></span>
                         </span>

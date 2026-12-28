@@ -14,7 +14,7 @@
         <div class="min-h-screen bg-white">
             @include('layouts.navigation')
 
-            <main class="min-h-screen md:ml-[72px] lg:ml-[232px]">
+            <main class="min-h-screen md:ml-[72px] xl:ml-[232px]">
                 {{ $slot }}
             </main>
         </div>
