@@ -1,8 +1,14 @@
 export const CONFIRMATION_MS = 1000;
 
+export const IDLE_RESET_MS = 20000;
+
 export const QUEUE_STORAGE_KEY = 'kiosk-survey.pending-responses';
 
 export const PARKED_STORAGE_KEY = 'kiosk-survey.parked-responses';
+
+export const UNREADABLE_QUEUE_KEY = 'kiosk-survey.pending-responses.unreadable';
+
+export const UNREADABLE_PARKED_KEY = 'kiosk-survey.parked-responses.unreadable';
 
 export const MAX_ATTEMPTS = 10;
 
@@ -16,7 +22,15 @@ export const OFFLINE_NOTICE = 'Je antwoord is nog niet verzonden. Het is bewaard
 
 export const PARKED_NOTICE = 'Je antwoord is nog niet verzonden. Het is bewaard op dit apparaat.';
 
+export const STORAGE_FAILED_NOTICE = 'Je antwoord kon niet op dit apparaat worden bewaard. Vraag een medewerker om hulp.';
+
+export const UNREADABLE_NOTICE = 'Bewaarde antwoorden op dit apparaat konden niet worden gelezen. Vraag een medewerker om hulp.';
+
+export const SENDING_NOTICE = 'Bezig met versturen…';
+
 export const UNPAIRED_NOTICE = 'Deze iPad is niet gekoppeld of niet actief.';
+
+export const UNPAIRED_HOME = '/?ontkoppeld=1';
 
 export const INVALID_NOTICE = 'Dit antwoord is niet geldig en is niet bewaard.';
 
@@ -262,14 +276,31 @@ export function kioskSurvey(config = {}) {
         : (timer) => {
             clearTimeout(timer);
         };
+    const idleScheduleImpl = typeof config.idleSchedule === 'function'
+        ? config.idleSchedule
+        : (fn, delay) => {
+            const timer = setTimeout(fn, delay);
+            timer.unref?.();
+
+            return timer;
+        };
+    const clearIdleTimerImpl = typeof config.clearIdleTimer === 'function'
+        ? config.clearIdleTimer
+        : (timer) => {
+            clearTimeout(timer);
+        };
     let resolvedStorage;
     let storageResolved = false;
     let resolvedSession;
     let sessionResolved = false;
     let flushPromise = null;
     let retryTimer = null;
+    let idleTimer = null;
     let onOnline = null;
+    let onActivity = null;
     let reloadArmed = false;
+    let lastStoreOk = true;
+    const corruptKeys = new Set();
 
     function storage() {
         if (storageResolved) {
@@ -337,11 +368,33 @@ export function kioskSurvey(config = {}) {
         return readList(QUEUE_STORAGE_KEY);
     }
 
+    function recoveryKey(key) {
+        return key === PARKED_STORAGE_KEY ? UNREADABLE_PARKED_KEY : UNREADABLE_QUEUE_KEY;
+    }
+
+    function preserveUnreadable(key, raw) {
+        const store = storage();
+
+        if (!store || typeof raw !== 'string' || raw === '') {
+            return;
+        }
+
+        try {
+            store.setItem(recoveryKey(key), raw);
+        } catch {
+            // Keep the original unreadable value in place even if the copy fails.
+        }
+    }
+
     function writeList(key, items) {
         const store = storage();
 
         if (!store) {
-            return;
+            throw new Error('storage unavailable');
+        }
+
+        if (corruptKeys.has(key)) {
+            throw new Error('unreadable queue');
         }
 
         if (items.length === 0) {
@@ -360,16 +413,25 @@ export function kioskSurvey(config = {}) {
             return [];
         }
 
+        let raw;
+
         try {
-            const raw = store.getItem(key);
+            raw = store.getItem(key);
+        } catch {
+            return [];
+        }
 
-            if (!raw) {
-                return [];
-            }
+        if (!raw) {
+            return [];
+        }
 
+        try {
             const parsed = JSON.parse(raw);
 
             if (!Array.isArray(parsed)) {
+                preserveUnreadable(key, raw);
+                corruptKeys.add(key);
+
                 return [];
             }
 
@@ -378,6 +440,9 @@ export function kioskSurvey(config = {}) {
                 && item.id !== ''
                 && String(item.answer_option_id ?? '') !== '');
         } catch {
+            preserveUnreadable(key, raw);
+            corruptKeys.add(key);
+
             return [];
         }
     }
@@ -405,12 +470,15 @@ export function kioskSurvey(config = {}) {
                 : new Date().toISOString(),
         };
 
+        lastStoreOk = false;
+
         try {
             const queue = readQueue().filter((existing) => existing.id !== item.id);
             queue.push(item);
             writeQueue(queue);
+            lastStoreOk = !corruptKeys.has(QUEUE_STORAGE_KEY);
         } catch {
-            // Storage can be missing or full. The notice still tells staff the tap was not dropped.
+            lastStoreOk = false;
         }
 
         return item;
@@ -511,7 +579,13 @@ export function kioskSurvey(config = {}) {
             return;
         }
 
-        if (this.notice === OFFLINE_NOTICE || this.notice === PARKED_NOTICE) {
+        if (corruptKeys.size > 0) {
+            this.notice = UNREADABLE_NOTICE;
+
+            return;
+        }
+
+        if (this.notice === OFFLINE_NOTICE || this.notice === PARKED_NOTICE || this.notice === UNREADABLE_NOTICE) {
             this.notice = '';
         }
     }
@@ -524,6 +598,7 @@ export function kioskSurvey(config = {}) {
         message: '',
         notice: '',
         sending: false,
+        sendingLabel: SENDING_NOTICE,
         pending: null,
         waitingCount: 0,
         waitingLabel: waitingQueueLabel(0),
@@ -535,6 +610,7 @@ export function kioskSurvey(config = {}) {
             }
 
             this.bindOnline();
+            this.bindIdleReset();
             this.recoverParkedResponses();
             this.refreshWaiting();
             this.revealQueuedNotice();
@@ -545,8 +621,15 @@ export function kioskSurvey(config = {}) {
                 window.removeEventListener('online', onOnline);
             }
 
+            if (onActivity && typeof window !== 'undefined') {
+                window.removeEventListener('pointerdown', onActivity);
+                window.removeEventListener('keydown', onActivity);
+            }
+
             onOnline = null;
+            onActivity = null;
             this.cancelRetry();
+            this.cancelIdleReset();
         },
         scheduleConfirmationClear() {
             setTimeout(() => {
@@ -579,6 +662,61 @@ export function kioskSurvey(config = {}) {
             if (!queued && parked) {
                 this.notice = PARKED_NOTICE;
             }
+
+            if (corruptKeys.size > 0 && (this.notice === '' || this.notice === OFFLINE_NOTICE || this.notice === PARKED_NOTICE)) {
+                this.notice = UNREADABLE_NOTICE;
+            }
+        },
+        cancelIdleReset() {
+            if (idleTimer === null) {
+                return;
+            }
+
+            const pending = idleTimer;
+            idleTimer = null;
+
+            try {
+                clearIdleTimerImpl(pending);
+            } catch {
+                // The next tap can arm a new timer.
+            }
+        },
+        armIdleReset() {
+            this.cancelIdleReset();
+
+            if (this.sending) {
+                return;
+            }
+
+            const hasWorkshop = String(this.workshopId ?? '') !== '';
+            const hasRating = ratingKey(this.ratingText) !== '';
+
+            if (!hasWorkshop && !hasRating) {
+                return;
+            }
+
+            if (hasWorkshop && this.answerId) {
+                return;
+            }
+
+            idleTimer = idleScheduleImpl(() => {
+                idleTimer = null;
+
+                if (!this.sending) {
+                    this.resetChoice();
+                }
+            }, IDLE_RESET_MS);
+        },
+        bindIdleReset() {
+            if (onActivity || typeof window === 'undefined') {
+                return;
+            }
+
+            onActivity = () => {
+                this.armIdleReset();
+            };
+            window.addEventListener('pointerdown', onActivity);
+            window.addEventListener('keydown', onActivity);
         },
         cancelRetry() {
             if (retryTimer === null) {
@@ -642,8 +780,8 @@ export function kioskSurvey(config = {}) {
 
             return true;
         },
-        goHome() {
-            assignImpl('/');
+        goHome(url = '/') {
+            assignImpl(url);
         },
         csrfToken() {
             const fromForm = this.$refs?.form?.elements?._token?.value;
@@ -714,7 +852,7 @@ export function kioskSurvey(config = {}) {
         },
         rememberFailure(payload) {
             const item = enqueue(payload);
-            this.notice = OFFLINE_NOTICE;
+            this.notice = lastStoreOk ? OFFLINE_NOTICE : (corruptKeys.size > 0 ? UNREADABLE_NOTICE : STORAGE_FAILED_NOTICE);
             this.resetChoice();
             this.refreshWaiting();
 
@@ -750,12 +888,15 @@ export function kioskSurvey(config = {}) {
             this.ratingText = '';
             this.answerId = '';
             this.message = '';
+            this.cancelIdleReset();
         },
         finishSuccess() {
             this.sent = true;
             this.resetChoice();
 
-            if (readQueue().length > 0) {
+            if (corruptKeys.size > 0) {
+                this.notice = UNREADABLE_NOTICE;
+            } else if (readQueue().length > 0) {
                 this.notice = OFFLINE_NOTICE;
             } else if (readParked().length > 0) {
                 this.notice = PARKED_NOTICE;
@@ -808,7 +949,7 @@ export function kioskSurvey(config = {}) {
                 this.notice = UNPAIRED_NOTICE;
                 this.sending = false;
                 this.refreshWaiting();
-                this.goHome();
+                this.goHome(UNPAIRED_HOME);
 
                 return 'stop';
             }
@@ -827,9 +968,21 @@ export function kioskSurvey(config = {}) {
                 return 'stop';
             }
 
+            if (!fromQueue) {
+                enqueue({ ...item, attempts: 1 });
+
+                if (!lastStoreOk) {
+                    this.notice = corruptKeys.size > 0 ? UNREADABLE_NOTICE : STORAGE_FAILED_NOTICE;
+                    this.resetChoice();
+                    this.refreshWaiting();
+
+                    return 'stop';
+                }
+            }
+
             const attempts = fromQueue
                 ? bumpAttempts(item.id)
-                : (enqueue({ ...item, attempts: 1 }), 1);
+                : 1;
 
             if (attempts >= MAX_ATTEMPTS) {
                 try {
@@ -968,9 +1121,12 @@ export function kioskSurvey(config = {}) {
             this.message = next.message;
 
             if (!next.submit) {
+                this.armIdleReset();
+
                 return;
             }
 
+            this.cancelIdleReset();
             this.sending = true;
             this.$nextTick(() => {
                 this.pending = this.submitCurrent();

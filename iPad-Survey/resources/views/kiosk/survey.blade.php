@@ -3,6 +3,9 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $instance->question_text ?: 'Feedback geven' }} · iPad Survey</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -145,6 +148,16 @@
     >
         <img src="{{ asset('images/survey/checkmark.png') }}" alt="" class="h-[228px] w-auto max-w-[80vw] object-contain">
         <span class="sr-only">Je antwoord is opgeslagen.</span>
+    </div>
+
+    <div
+        x-cloak
+        x-show="sending"
+        role="status"
+        aria-live="polite"
+        class="fixed inset-0 z-40 flex items-center justify-center bg-[#00000066]"
+    >
+        <p class="bg-white px-6 py-4 text-center text-[22px] font-semibold text-[#242424]" x-text="sendingLabel">Bezig met versturen…</p>
     </div>
 </body>
 </html>

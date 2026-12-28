@@ -133,6 +133,8 @@ class IpadSurveyFlowTest extends TestCase
             ->assertSee('chooseWorkshop')
             ->assertSee('chooseRating')
             ->assertSee('kioskSurvey')
+            ->assertSee('Bezig met versturen…')
+            ->assertSee('apple-mobile-web-app-capable', false)
             ->assertDontSee('Selecteer nu de workshop.')
             ->assertSee('aria-label="Beoordeling"', false)
             ->assertDontSee('Selecteer eerst een workshop.');
