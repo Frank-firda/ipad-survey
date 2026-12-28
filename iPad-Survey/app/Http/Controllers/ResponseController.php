@@ -437,7 +437,13 @@ class ResponseController extends Controller
             $rules['to'][] = 'after_or_equal:from';
         }
 
-        return $request->validate($rules);
+        return $request->validate($rules, [
+            'instance.integer' => 'Kies een geldige iPad-instantie.',
+            'instance.exists' => 'Kies een geldige iPad-instantie.',
+            'from.date' => 'Vul een geldige begindatum en tijd in.',
+            'to.date' => 'Vul een geldige einddatum en tijd in.',
+            'to.after_or_equal' => 'De einddatum moet na of gelijk aan de begindatum liggen.',
+        ]);
     }
 
     private function spreadsheetCell(string $value): string

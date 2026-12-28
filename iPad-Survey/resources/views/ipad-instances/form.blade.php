@@ -42,7 +42,7 @@
     @endphp
     <div x-data="instanceForm(@js($formConfig))">
         <x-admin-topbar :crumbs="[
-            ['label' => 'Dashboard', 'href' => route('ipad-instances.index')],
+            ['label' => 'Overzicht', 'href' => route('ipad-instances.index')],
             ['label' => $isEditing ? 'Instantie aanpassen' : 'Nieuwe instantie'],
         ]" />
 

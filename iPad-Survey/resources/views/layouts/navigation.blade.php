@@ -1,6 +1,6 @@
 @php
     $links = [
-        ['route' => 'ipad-instances.index', 'match' => 'ipad-instances.*', 'label' => 'Dashboard', 'icon' => 'grid'],
+        ['route' => 'ipad-instances.index', 'match' => 'ipad-instances.*', 'label' => 'Overzicht', 'icon' => 'grid'],
         ['route' => 'responses.index', 'match' => 'responses.index', 'label' => 'Antwoorden', 'icon' => 'chat'],
         ['route' => 'responses.export', 'match' => 'responses.export', 'label' => 'Exporteren', 'icon' => 'download'],
         ['route' => 'profile.edit', 'match' => 'profile.*', 'label' => 'Instellingen', 'icon' => 'gear'],
@@ -77,7 +77,7 @@
                 </span>
                 <span class="hidden min-w-0 leading-tight lg:block">
                     <span class="block truncate text-[13px] font-semibold leading-[19px] text-white">{{ Auth::user()->name }}</span>
-                    <span class="block text-[11px] font-normal leading-4 text-firda-nav">Administrator</span>
+                    <span class="block text-[11px] font-normal leading-4 text-firda-nav">Beheerder</span>
                 </span>
             </a>
             <form method="POST" action="{{ route('logout') }}">

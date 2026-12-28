@@ -12,19 +12,19 @@ class IpadInstanceSeeder extends Seeder
     {
         $instances = [
             [
-                'name' => 'Reception iPad',
-                'question_text' => 'How was your experience today?',
-                'header_text' => 'We value your feedback!',
+                'name' => 'iPad Receptie',
+                'question_text' => 'Hoe was je ervaring vandaag?',
+                'header_text' => 'We horen graag je mening.',
             ],
             [
-                'name' => 'Sales iPad',
-                'question_text' => 'How satisfied are you with our service?',
-                'header_text' => 'Tell us what you think!',
+                'name' => 'iPad Aula',
+                'question_text' => 'Hoe tevreden ben je over de workshop?',
+                'header_text' => 'Vertel ons wat je ervan vond.',
             ],
             [
-                'name' => 'Support iPad',
-                'question_text' => 'How helpful was our support team?',
-                'header_text' => 'Help us improve!',
+                'name' => 'iPad Praktijklokaal',
+                'question_text' => 'Hoe duidelijk was de uitleg?',
+                'header_text' => 'Help ons te verbeteren.',
             ],
         ];
 

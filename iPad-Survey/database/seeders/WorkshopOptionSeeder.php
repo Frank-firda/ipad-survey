@@ -11,19 +11,19 @@ class WorkshopOptionSeeder extends Seeder
     public function run(): void
     {
         $workshops = [
-            'Reception iPad' => [
-                'Workshop A',
+            'iPad Receptie' => [
+                'Workshop Techniek',
             ],
 
-            'Sales iPad' => [
-                'Workshop B',
-                'Workshop C',
+            'iPad Aula' => [
+                'Workshop Media & Design',
+                'Workshop Software Development',
             ],
 
-            'Support iPad' => [
-                'Workshop D',
-                'Workshop E',
-                'Workshop F',
+            'iPad Praktijklokaal' => [
+                'Workshop Zorg & Welzijn',
+                'Workshop Ondernemen',
+                'Workshop Techniek',
             ],
         ];
 

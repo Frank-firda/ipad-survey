@@ -1,10 +1,14 @@
 <x-app-layout>
     <x-admin-topbar :crumbs="[
-        ['label' => 'Dashboard', 'href' => route('ipad-instances.index')],
+        ['label' => 'Overzicht', 'href' => route('ipad-instances.index')],
         ['label' => 'Antwoorden'],
     ]" />
 
     <div class="px-4 pb-6 pt-[30px] sm:px-6 lg:px-[68px]">
+        @if ($errors->any())
+            <div role="alert" class="alert-error mb-5">{{ $errors->first() }}</div>
+        @endif
+
         <x-page-heading title="Antwoorden" description="Bekijk en filter de feedback van bezoekers.">
             <x-slot name="actions">
                 <a href="{{ route('responses.export', request()->query()) }}" class="btn-primary">Exporteer naar Excel</a>
@@ -21,10 +25,10 @@
                 </select>
             </label>
             <label class="text-xs font-semibold text-firda-muted">Vanaf datum en tijd
-                <input type="datetime-local" name="from" value="{{ isset($filters['from']) ? \Illuminate\Support\Carbon::parse($filters['from'])->format('Y-m-d\TH:i') : '' }}" class="mt-1 h-10 w-full">
+                <input type="datetime-local" name="from" lang="nl" value="{{ isset($filters['from']) ? \Illuminate\Support\Carbon::parse($filters['from'])->format('Y-m-d\TH:i') : '' }}" class="mt-1 h-10 w-full">
             </label>
             <label class="text-xs font-semibold text-firda-muted">Tot datum en tijd
-                <input type="datetime-local" name="to" value="{{ isset($filters['to']) ? \Illuminate\Support\Carbon::parse($filters['to'])->format('Y-m-d\TH:i') : '' }}" class="mt-1 h-10 w-full">
+                <input type="datetime-local" name="to" lang="nl" value="{{ isset($filters['to']) ? \Illuminate\Support\Carbon::parse($filters['to'])->format('Y-m-d\TH:i') : '' }}" class="mt-1 h-10 w-full">
             </label>
             <div class="flex items-end gap-2">
                 <button class="btn-primary">Filteren</button>
