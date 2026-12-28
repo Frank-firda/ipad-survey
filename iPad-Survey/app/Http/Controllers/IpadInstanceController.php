@@ -5,12 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\IpadInstance;
 use App\Models\Workshop;
 use App\Models\WorkshopOption;
+use App\Support\SafeQueryExceptionLog;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -98,7 +98,11 @@ class IpadInstanceController extends Controller
                 throw $exception;
             }
 
-            Log::error('Failed to create an iPad instance.', ['exception' => $exception]);
+            SafeQueryExceptionLog::error(
+                'Failed to create an iPad instance.',
+                $exception,
+                'create_ipad_instance',
+            );
 
             return back()
                 ->withInput()
@@ -183,7 +187,12 @@ class IpadInstanceController extends Controller
                 throw $exception;
             }
 
-            Log::error('Failed to update an iPad instance.', ['exception' => $exception]);
+            SafeQueryExceptionLog::error(
+                'Failed to update an iPad instance.',
+                $exception,
+                'update_ipad_instance',
+                $ipadInstance->id,
+            );
 
             return back()
                 ->withInput()

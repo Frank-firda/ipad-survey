@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\IpadInstance;
 use App\Models\Response;
 use App\Support\KioskPairing;
+use App\Support\PairingCode;
 use App\Support\ResponseDistribution;
+use App\Support\SafeQueryExceptionLog;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -14,8 +16,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use OpenSpout\Common\Entity\Row;
@@ -71,6 +71,7 @@ class ResponseController extends Controller
         }
 
         $request->session()->put('public_answers_instance_id', $instance->id);
+        $request->session()->regenerate();
 
         return redirect()->route('public.answers.show');
     }
@@ -117,6 +118,7 @@ class ResponseController extends Controller
         }
 
         $request->session()->put('kiosk_instance_id', $instance->id);
+        $request->session()->regenerate();
         KioskPairing::remember($instance->id);
 
         return redirect()->route('kiosk.survey');
@@ -225,10 +227,12 @@ class ResponseController extends Controller
             });
         } catch (UniqueConstraintViolationException $exception) {
             if (! $clientUuid || ! Response::query()->where('client_uuid', $clientUuid)->exists()) {
-                Log::error('Failed to save a kiosk response.', [
-                    'ipad_instance_id' => $instance->id,
-                    'exception' => $exception,
-                ]);
+                SafeQueryExceptionLog::error(
+                    'Failed to save a kiosk response.',
+                    $exception,
+                    'save_kiosk_response',
+                    $instance->id,
+                );
 
                 $message = 'Je antwoord kon niet worden opgeslagen. Controleer de verbinding en probeer het opnieuw.';
 
@@ -244,10 +248,12 @@ class ResponseController extends Controller
                     ->with('response_error', $message);
             }
         } catch (QueryException $exception) {
-            Log::error('Failed to save a kiosk response.', [
-                'ipad_instance_id' => $instance->id,
-                'exception' => $exception,
-            ]);
+            SafeQueryExceptionLog::error(
+                'Failed to save a kiosk response.',
+                $exception,
+                'save_kiosk_response',
+                $instance->id,
+            );
 
             $message = 'Je antwoord kon niet worden opgeslagen. Controleer de verbinding en probeer het opnieuw.';
 
@@ -405,7 +411,7 @@ class ResponseController extends Controller
 
         return IpadInstance::query()
             ->where('is_active', true)
-            ->where('pairing_code', Str::upper(trim($data['pairing_code'])))
+            ->where('pairing_code', PairingCode::normalize($data['pairing_code']))
             ->first();
     }
 

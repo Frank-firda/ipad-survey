@@ -46,13 +46,6 @@
                         <p class="mt-1 text-sm text-firda-muted">Er zijn geen workshops gekoppeld.</p>
                     @endforelse
                 </div>
-                <div class="flex flex-wrap items-center justify-between gap-3 border-l-4 border-firda-primary bg-firda-mist px-[13px] py-3">
-                    <div class="min-w-0">
-                        <p class="text-[10px] font-semibold tracking-[1.2px] text-firda-primary">KOPPELCODE</p>
-                        <p class="font-mono text-[24px] font-semibold leading-[31px] tracking-[1.2px] text-firda-ink">{{ $instance->pairing_code }}</p>
-                    </div>
-                    <x-copy-button :text="$instance->pairing_code" />
-                </div>
             </section>
 
             <section class="flex flex-col gap-4">
