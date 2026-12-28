@@ -98,7 +98,13 @@
             x-text="notice"
         ></div>
 
-        @if ($instance->workshopOptions->isNotEmpty())
+        @if ($instance->workshopOptions->isEmpty())
+            <div class="flex min-h-0 flex-1 items-center justify-center px-6 py-10 text-center" role="status">
+                <p class="max-w-xl text-[22px] font-semibold leading-snug text-[#242424] sm:text-[28px]">
+                    Er zijn geen actieve workshops voor deze iPad. Vraag een medewerker om hulp.
+                </p>
+            </div>
+        @else
             @php
                 $workshopCount = $instance->workshopOptions->count();
                 $workshopColumns = $workshopCount > 4 ? (int) ceil($workshopCount / 2) : max($workshopCount, 1);

@@ -7,6 +7,7 @@ use App\Models\Workshop;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class WorkshopArchiveController extends Controller
@@ -33,10 +34,24 @@ class WorkshopArchiveController extends Controller
             : Workshop::findByName($data['name']);
 
         if (! $workshop) {
-            $workshop = Workshop::findOrCreateByName($data['name']);
+            return $this->archiveFailed(
+                $request,
+                'Deze workshop bestaat niet.',
+            );
         }
 
-        $workshop->archive();
+        $blockedInstance = $this->instanceLeftWithoutWorkshop($workshop);
+
+        if ($blockedInstance) {
+            return $this->archiveFailed(
+                $request,
+                'De workshop kan niet worden gearchiveerd omdat iPad-instantie "'.$blockedInstance->name.'" dan geen actieve workshop meer heeft.',
+            );
+        }
+
+        DB::transaction(function () use ($workshop): void {
+            $workshop->archive();
+        });
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -77,6 +92,40 @@ class WorkshopArchiveController extends Controller
                 'from' => $data['from'] ?? null,
             ]))
             ->with('status', 'De workshop is teruggezet.');
+    }
+
+    private function archiveFailed(Request $request, string $message): RedirectResponse|JsonResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'archived' => false,
+                'message' => $message,
+            ], 422);
+        }
+
+        return back()
+            ->withInput()
+            ->withErrors(['name' => $message])
+            ->with('error', $message);
+    }
+
+    private function instanceLeftWithoutWorkshop(Workshop $workshop): ?IpadInstance
+    {
+        $linked = IpadInstance::query()
+            ->whereHas('workshopOptions', fn ($query) => $query->where('workshop_id', $workshop->id))
+            ->with(['workshopOptions.workshop'])
+            ->get();
+
+        foreach ($linked as $instance) {
+            $remaining = $instance->workshopOptions
+                ->filter(fn ($option) => (int) $option->workshop_id !== (int) $workshop->id && ! $option->isArchived());
+
+            if ($remaining->isEmpty()) {
+                return $instance;
+            }
+        }
+
+        return null;
     }
 
     private function returnUrl(Request $request): string
