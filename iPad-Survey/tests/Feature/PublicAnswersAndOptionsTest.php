@@ -41,7 +41,9 @@ class PublicAnswersAndOptionsTest extends TestCase
             ->assertSee('Geselecteerde workshops')
             ->assertSee('1 · 100%')
             ->assertDontSee('Alleen aula')
-            ->assertDontSee($second->name);
+            ->assertDontSee($second->name)
+            ->assertDontSee($first->pairing_code)
+            ->assertDontSee('Kopieer code');
 
         $this->post(route('public.answers.lookup'), ['pairing_code' => 'ONGELDIG'])
             ->assertSessionHasErrors('pairing_code');
