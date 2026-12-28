@@ -15,6 +15,9 @@
 
             <form method="POST" action="{{ route('public.answers.lookup') }}" class="panel mt-8 p-6">
                 @csrf
+                @if ($errors->any() && ! $errors->has('pairing_code'))
+                    <div role="alert" class="alert-error mb-4">{{ $errors->first() }}</div>
+                @endif
                 <label for="pairing_code" class="block text-[13px] font-semibold text-firda-ink">Koppelcode</label>
                 <input id="pairing_code" name="pairing_code" type="text" value="{{ old('pairing_code') }}" placeholder="FIR-82K9-PQ4M" autocomplete="off" autocapitalize="characters" required class="mt-2 h-12 w-full px-4 font-mono text-lg font-semibold uppercase tracking-[0.12em] {{ $errors->has('pairing_code') ? 'border-firda-danger' : '' }}">
                 @error('pairing_code')

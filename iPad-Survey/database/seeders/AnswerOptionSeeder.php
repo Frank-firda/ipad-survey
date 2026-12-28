@@ -11,25 +11,25 @@ class AnswerOptionSeeder extends Seeder
     public function run(): void
     {
         $options = [
-            'Reception iPad' => [
-                'Very good',
-                'Good',
-                'Average',
-                'Bad',
-                'Very bad',
+            'iPad Receptie' => [
+                'Zeer tevreden',
+                'Tevreden',
+                'Neutraal',
+                'Ontevreden',
+                'Zeer ontevreden',
             ],
 
-            'Sales iPad' => [
-                'Excellent',
-                'Satisfied',
-                'Neutral',
-                'Unsatisfied',
+            'iPad Aula' => [
+                'Uitstekend',
+                'Tevreden',
+                'Neutraal',
+                'Ontevreden',
             ],
 
-            'Support iPad' => [
-                'Very helpful',
-                'Helpful',
-                'Not helpful',
+            'iPad Praktijklokaal' => [
+                'Heel duidelijk',
+                'Duidelijk',
+                'Onduidelijk',
             ],
         ];
 

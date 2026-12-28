@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-admin-topbar :crumbs="[
-        ['label' => 'Dashboard'],
+        ['label' => 'Overzicht'],
     ]" />
 
     <div class="px-4 pb-6 pt-[30px] sm:px-6 lg:px-[68px]" x-data="{ pendingDelete: null }">
@@ -15,7 +15,7 @@
         @enderror
 
         <x-page-heading
-            title="Dashboard"
+            title="Overzicht"
             description="Overzicht van iPad-kiosken en de workshops die eraan zijn gekoppeld."
         >
             <x-slot name="actions">
