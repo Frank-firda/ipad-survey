@@ -5,7 +5,7 @@
         ['label' => 'Workshoparchief'],
     ]" />
 
-    <main class="px-4 pb-8 pt-[30px] sm:px-6 lg:px-[68px]">
+    <main class="px-4 pb-8 pt-[30px] sm:px-5 xl:px-10">
         <x-page-heading
             title="Workshoparchief"
             description="Zet een workshop terug om deze weer beschikbaar te maken bij het aanmaken of bewerken van een iPad-instantie."
@@ -26,7 +26,7 @@
         @endif
 
         <section class="panel">
-            <div class="hidden grid-cols-[1.4fr_1fr_1fr_1fr] gap-3 bg-firda-line px-[18px] py-[13px] text-[13px] font-semibold leading-[18px] text-firda-primary sm:grid">
+            <div class="hidden grid-cols-[1.4fr_1fr_1fr_1fr] gap-3 bg-firda-line px-[18px] py-[13px] text-[13px] font-semibold leading-[18px] text-firda-ink sm:grid">
                 <span>Workshop</span>
                 <span>Gearchiveerd op</span>
                 <span>Status</span>

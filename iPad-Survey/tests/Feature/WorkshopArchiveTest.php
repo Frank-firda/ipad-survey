@@ -28,6 +28,8 @@ class WorkshopArchiveTest extends TestCase
     {
         [$first, $firstWorkshop] = $this->instanceWithWorkshop('iPad Hal', 'FIR-ARC1-0001', 'Workshop Techniek');
         [$second, $secondWorkshop] = $this->instanceWithWorkshop('iPad Aula', 'FIR-ARC1-0002', 'Workshop Techniek');
+        $first->workshopOptions()->create(['text' => 'Workshop Media & Design']);
+        $second->workshopOptions()->create(['text' => 'Workshop Media & Design']);
         $admin = User::factory()->create();
 
         $this->actingAs($admin)

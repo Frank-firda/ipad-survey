@@ -3,7 +3,7 @@
 Laravel app for a workshop survey that runs on iPads in kiosk mode, plus an admin side to manage the iPads and view the answers. School project (MBO 4 Software Development, Firda).
 
 ## Stack
-- Laravel 13, PHP 8.3+
+- Laravel 13, PHP 8.4+
 - Blade + Alpine.js + Tailwind, built with Vite
 - SQLite (`database/database.sqlite`)
 - Breeze for login (email + password)

@@ -86,6 +86,8 @@ class PublicAnswersAndOptionsTest extends TestCase
             ->assertSee('Antwoorden per workshop')
             ->assertSee('Gefilterd antwoord')
             ->assertSee('1 · 100%')
+            ->assertSee('sm:grid-cols-2', false)
+            ->assertDontSee('lg:grid-cols-4', false)
             ->assertDontSee('Andere iPad');
 
         $this->get(route('responses.index', [

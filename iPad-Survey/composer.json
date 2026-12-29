@@ -1,15 +1,15 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
+    "name": "firda/ipad-survey",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
+    "description": "iPad-enquête voor workshops, met kiosk en beheer.",
     "keywords": [
         "laravel",
         "framework"
     ],
     "license": "MIT",
     "require": {
-        "php": "^8.3",
+        "php": "^8.4",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "openspout/openspout": "^5.16"

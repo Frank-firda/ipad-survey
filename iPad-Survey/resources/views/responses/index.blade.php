@@ -4,7 +4,7 @@
         ['label' => 'Antwoorden'],
     ]" />
 
-    <div class="px-4 pb-6 pt-[30px] sm:px-6 lg:px-[68px]">
+    <div class="px-4 pb-6 pt-[30px] sm:px-5 xl:px-10">
         @if ($errors->any())
             <div role="alert" class="alert-error mb-5">{{ $errors->first() }}</div>
         @endif
@@ -15,7 +15,7 @@
             </x-slot>
         </x-page-heading>
 
-        <form method="GET" action="{{ route('responses.index') }}" class="panel mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <form method="GET" action="{{ route('responses.index') }}" class="panel mb-5 grid gap-3 p-4 sm:grid-cols-2">
             <label class="text-xs font-semibold text-firda-muted">iPad-instantie
                 <select name="instance" class="mt-1 h-10 w-full text-[13px] text-firda-ink">
                     <option value="">Alle instanties</option>
@@ -42,7 +42,7 @@
                     <h2 class="font-serif text-[28px] leading-[34px] text-firda-ink">Antwoorden per workshop</h2>
                     <p class="text-[13px] font-semibold text-firda-primary">{{ $instances->firstWhere('id', (int) ($filters['instance'] ?? 0))?->name }}</p>
                 </div>
-                <div class="grid gap-3 {{ count($distributions) > 1 ? 'xl:grid-cols-2' : '' }}">
+                <div class="grid gap-3 {{ count($distributions) > 1 ? '2xl:grid-cols-2' : '' }}">
                     @foreach ($distributions as $group)
                         <x-answer-distribution-card :group="$group" />
                     @endforeach
@@ -51,7 +51,7 @@
         @endif
 
         <section class="panel">
-            <div class="hidden grid-cols-[1.2fr_1.2fr_1fr_1fr] gap-4 bg-firda-line px-5 py-3.5 text-[12px] font-semibold text-firda-muted sm:grid">
+            <div class="hidden grid-cols-[1.2fr_1.2fr_1fr_1fr] gap-4 bg-firda-line px-5 py-3.5 text-[12px] font-semibold text-firda-ink sm:grid">
                 <span>Datum en tijd</span><span>iPad-instantie</span><span>Workshop</span><span>Antwoord</span>
             </div>
             @forelse ($responses as $response)

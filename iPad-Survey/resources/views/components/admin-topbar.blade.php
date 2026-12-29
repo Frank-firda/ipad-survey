@@ -1,6 +1,6 @@
 @props(['crumbs' => []])
 
-<header class="flex h-[62px] items-center justify-between border-b border-firda-line bg-white px-4 sm:px-6 lg:px-[68px]">
+<header class="flex h-[62px] items-center justify-between border-b border-firda-line bg-white px-4 sm:px-5 xl:px-10">
     <nav aria-label="Broodkruimelpad" class="flex min-w-0 items-center gap-[9px] text-[13px] leading-[19px]">
         @foreach ($crumbs as $crumb)
             @if (! $loop->first)

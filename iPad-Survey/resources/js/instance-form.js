@@ -308,7 +308,19 @@ export function instanceForm(config = {}) {
                     });
 
                     if (! response.ok) {
-                        this.workshopNotice = 'De workshop kon niet worden gearchiveerd.';
+                        let message = 'De workshop kon niet worden gearchiveerd.';
+
+                        try {
+                            const body = await response.json();
+
+                            if (body && typeof body.message === 'string' && body.message.trim() !== '') {
+                                message = body.message;
+                            }
+                        } catch {
+                            // Keep the Dutch fallback when the error body is not JSON.
+                        }
+
+                        this.workshopNotice = message;
 
                         return;
                     }

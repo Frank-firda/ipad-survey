@@ -43,6 +43,9 @@ class WorkshopCatalogTest extends TestCase
         $this->assertSame('Techniek hernoemd', $secondOption->fresh()->text);
         $this->assertSame($catalog->id, $secondOption->fresh()->workshop_id);
 
+        $first->workshopOptions()->create(['text' => 'Blijft']);
+        $second->workshopOptions()->create(['text' => 'Blijft']);
+
         $this->post(route('workshop-archive.archive'), ['name' => 'Techniek hernoemd'])
             ->assertRedirect();
 

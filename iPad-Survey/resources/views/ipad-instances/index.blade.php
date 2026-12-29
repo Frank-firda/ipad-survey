@@ -3,7 +3,7 @@
         ['label' => 'Overzicht'],
     ]" />
 
-    <div class="px-4 pb-6 pt-[30px] sm:px-6 lg:px-[68px]" x-data="{ pendingDelete: null }">
+    <div class="px-4 pb-6 pt-[30px] sm:px-5 xl:px-10" x-data="{ pendingDelete: null }">
         @if (session('status'))
             <div role="status" class="alert-success mb-5">{{ session('status') }}</div>
         @endif
@@ -44,26 +44,26 @@
             @endforeach
         </nav>
 
-        <section class="panel sm:grid sm:grid-cols-[minmax(0,1.2fr)_minmax(9.5rem,0.7fr)_6rem_minmax(18rem,auto)] sm:gap-x-[18px]">
-            <div class="hidden bg-firda-line text-[12px] font-semibold leading-[18px] text-firda-muted sm:col-span-4 sm:grid sm:grid-cols-subgrid sm:items-center">
+        <section class="panel xl:grid xl:grid-cols-[minmax(0,1.2fr)_minmax(9.5rem,0.7fr)_6rem_minmax(18rem,auto)] xl:gap-x-[18px]">
+            <div class="hidden bg-firda-line text-[12px] font-semibold leading-[18px] text-firda-ink xl:col-span-4 xl:grid xl:grid-cols-subgrid xl:items-center">
                 <span class="px-5 py-3.5">Naam van de instantie</span>
                 <span class="py-3.5">Gekoppelde workshops</span>
                 <span class="py-3.5">Status</span>
                 <span class="sr-only">Acties</span>
             </div>
             @forelse ($instances as $instance)
-                <div class="grid grid-cols-1 items-center gap-3 border-t border-firda-line px-5 py-4 first:border-t-0 sm:col-span-4 sm:grid sm:grid-cols-subgrid sm:items-stretch sm:gap-x-[18px] sm:px-0 sm:py-0 sm:first:border-t">
-                    <div class="flex flex-col justify-center sm:bg-firda-mist sm:px-5 sm:py-4">
+                <div class="grid grid-cols-1 items-center gap-3 border-t border-firda-line px-5 py-4 first:border-t-0 xl:col-span-4 xl:grid xl:grid-cols-subgrid xl:items-stretch xl:gap-x-[18px] xl:px-0 xl:py-0 xl:first:border-t">
+                    <div class="flex flex-col justify-center xl:bg-firda-mist xl:px-5 xl:py-4">
                         <a href="{{ route('ipad-instances.show', $instance) }}" class="text-[14px] font-semibold leading-5 text-firda-ink hover:underline">{{ $instance->name }}</a>
                         @if ($instance->description)
                             <p class="mt-1 text-[12px] leading-[17px] text-firda-muted">{{ $instance->description }}</p>
                         @endif
                     </div>
-                    <span class="flex items-center text-[13px] font-medium leading-[19px] text-firda-muted sm:py-4">{{ $instance->workshop_options_count }} {{ \Illuminate\Support\Str::plural('workshop', $instance->workshop_options_count) }}</span>
-                    <div class="flex items-center sm:py-4">
+                    <span class="flex items-center text-[13px] font-medium leading-[19px] text-firda-muted xl:py-4">{{ $instance->workshop_options_count }} {{ \Illuminate\Support\Str::plural('workshop', $instance->workshop_options_count) }}</span>
+                    <div class="flex items-center xl:py-4">
                         <x-instance-status :active="$instance->is_active" />
                     </div>
-                    <div class="flex flex-wrap items-center gap-2 sm:justify-end sm:px-5 sm:py-4">
+                    <div class="flex flex-wrap items-center gap-2 xl:justify-end xl:px-5 xl:py-4">
                         <a href="{{ route('ipad-instances.show', $instance) }}" class="btn-secondary">Bekijk instantie</a>
                         @include('ipad-instances.partials.toggle-form', ['instance' => $instance])
                         <form id="delete-ipad-instance-{{ $instance->id }}" method="POST" action="{{ route('ipad-instances.destroy', $instance) }}">
@@ -74,7 +74,7 @@
                     </div>
                 </div>
             @empty
-                <div class="px-5 py-10 text-center sm:col-span-4">
+                <div class="px-5 py-10 text-center xl:col-span-4">
                     <p class="font-semibold text-firda-ink">
                         @if ($status === 'inactive')
                             Geen inactieve iPad-instanties

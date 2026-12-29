@@ -29,19 +29,19 @@
     </details>
 </div>
 
-<nav class="fixed inset-y-0 left-0 z-40 hidden w-[72px] bg-firda-sidebar px-2 pb-5 pt-[26px] text-firda-nav md:flex lg:w-[232px] lg:px-4" aria-label="Hoofdnavigatie">
+<nav class="fixed inset-y-0 left-0 z-40 hidden w-[72px] bg-firda-sidebar px-2 pb-5 pt-[26px] text-firda-nav md:flex xl:w-[232px] xl:px-4" aria-label="Hoofdnavigatie">
     <div class="flex h-full w-full flex-col">
         <div class="flex flex-col gap-[30px]">
-            <a href="{{ route('ipad-instances.index') }}" class="flex items-center gap-2.5 pl-1 text-white lg:pl-[9px]">
-                <span class="inline-flex h-9 w-9 overflow-hidden lg:w-[76px]"><x-firda-mark /></span>
-                <span class="hidden leading-tight lg:block">
+            <a href="{{ route('ipad-instances.index') }}" class="flex items-center gap-2.5 pl-1 text-white xl:pl-[9px]">
+                <span class="inline-flex h-9 w-9 overflow-hidden xl:w-[76px]"><x-firda-mark /></span>
+                <span class="hidden leading-tight xl:block">
                     <span class="block text-[15px] font-semibold leading-5">iPad Survey</span>
                     <span class="block text-[11px] font-medium leading-[15px] text-firda-nav">Beheerportaal</span>
                 </span>
             </a>
 
             <div class="flex flex-col gap-[5px]">
-            <p class="hidden px-0 text-[10px] font-semibold uppercase leading-[17px] tracking-[1.3px] text-firda-nav lg:block">Werkruimte</p>
+            <p class="hidden px-0 text-[10px] font-semibold uppercase leading-[17px] tracking-[1.3px] text-firda-nav xl:block">Werkruimte</p>
             <div class="space-y-0">
                 @foreach ($links as $link)
                     @php $active = request()->routeIs($link['match']); @endphp
@@ -62,7 +62,7 @@
                             @default
                                 <svg class="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" stroke-width="1.7"/><path stroke-linecap="round" stroke-width="1.7" d="M19 12a7 7 0 0 0-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L14.5 3h-4l-.4 3a7 7 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.4 3h4l.4-3a7 7 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1Z"/></svg>
                         @endswitch
-                        <span class="hidden lg:block">{{ $link['label'] }}</span>
+                        <span class="hidden xl:block">{{ $link['label'] }}</span>
                     </a>
                 @endforeach
             </div>
@@ -75,7 +75,7 @@
                 <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-firda-active text-firda-nav">
                     <svg class="h-[17px] w-[17px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3" stroke-width="1.7"/><path stroke-linecap="round" stroke-width="1.7" d="M5 20c.7-4 3-6 7-6s6.3 2 7 6"/></svg>
                 </span>
-                <span class="hidden min-w-0 leading-tight lg:block">
+                <span class="hidden min-w-0 leading-tight xl:block">
                     <span class="block truncate text-[13px] font-semibold leading-[19px] text-white">{{ Auth::user()->name }}</span>
                     <span class="block text-[11px] font-normal leading-4 text-firda-nav">Beheerder</span>
                 </span>
@@ -84,7 +84,7 @@
                 @csrf
                 <button type="submit" title="Uitloggen" class="flex h-[34px] w-full items-center gap-2.5 pl-3 text-[13px] font-medium text-firda-nav hover:bg-white/5 hover:text-white">
                     <svg class="h-[17px] w-[17px] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-width="1.7" d="M10 4H5v16h5m4-4 4-4-4-4m4 4H9"/></svg>
-                    <span class="hidden lg:block">Uitloggen</span>
+                    <span class="hidden xl:block">Uitloggen</span>
                 </button>
             </form>
         </div>
