@@ -13,6 +13,10 @@
             <h1 class="mt-6 font-serif text-[38px] font-normal leading-[43px] tracking-[-1.15px]">iPad Survey</h1>
             <p class="mt-3 text-[14px] font-light leading-[21px] text-firda-muted">Koppel deze iPad aan een instantie met de koppelcode.</p>
 
+            @if (request('ontkoppeld') === '1')
+                <div role="status" class="alert-success mt-6">Deze iPad is ontkoppeld. Voer de koppelcode opnieuw in om verder te gaan.</div>
+            @endif
+
             <form method="POST" action="{{ route('kiosk.pair.store') }}" class="panel mt-8 p-6">
                 @csrf
                 @if ($errors->any() && ! $errors->has('pairing_code'))

@@ -3,12 +3,16 @@ import { mock, test } from 'node:test';
 import {
     CONFIRMATION_MS,
     CSRF_RELOAD_KEY,
+    IDLE_RESET_MS,
     INVALID_NOTICE,
     MAX_ATTEMPTS,
     OFFLINE_NOTICE,
     PARKED_NOTICE,
     PARKED_STORAGE_KEY,
     QUEUE_STORAGE_KEY,
+    STORAGE_FAILED_NOTICE,
+    UNREADABLE_NOTICE,
+    UNREADABLE_QUEUE_KEY,
     RETRY_MAX_MS,
     UNPAIRED_NOTICE,
     applyChoice,
@@ -563,7 +567,7 @@ test('a failed send still shows the notice when storage is unavailable', async (
     component.chooseRating('Tevreden');
     await component.pending;
 
-    assert.equal(component.notice, DUTCH_NOTICE);
+    assert.equal(component.notice, STORAGE_FAILED_NOTICE);
     assert.equal(component.sent, false);
     assert.equal(component.sending, false);
 });
@@ -937,7 +941,7 @@ test('HTTP 409 shows that the iPad is niet gekoppeld and opens /', async () => {
     assert.equal(component.sent, false);
     assert.equal(component.notice, UNPAIRED_NOTICE);
     assert.match(component.notice, /niet gekoppeld/);
-    assert.deepEqual(visits, ['/']);
+    assert.deepEqual(visits, ['/?ontkoppeld=1']);
     assert.equal(queued(storage).length, 1);
 });
 
@@ -1300,4 +1304,80 @@ test('the waiting indicator counts pending and parked answers', async () => {
 
     assert.equal(component.waitingCount, 3);
     assert.equal(component.waitingLabel, '3 antwoorden wachten op verzending');
+});
+
+test('an unreadable queue is kept for recovery and staff see a Dutch warning', async () => {
+    const storage = memoryStorage({
+        [QUEUE_STORAGE_KEY]: '{niet-json',
+    });
+    const { component } = mount({ storage });
+
+    component.init();
+
+    assert.equal(storage.getItem(QUEUE_STORAGE_KEY), '{niet-json');
+    assert.equal(storage.getItem(UNREADABLE_QUEUE_KEY), '{niet-json');
+    assert.equal(component.notice, UNREADABLE_NOTICE);
+
+    component.chooseWorkshop('1');
+    component.chooseRating('Tevreden');
+    await component.pending;
+
+    assert.equal(storage.getItem(QUEUE_STORAGE_KEY), '{niet-json');
+    assert.equal(component.notice, UNREADABLE_NOTICE);
+});
+
+test('a full storage does not claim that the answer was saved on the device', async () => {
+    const storage = {
+        getItem() {
+            return null;
+        },
+        setItem() {
+            const error = new Error('quota');
+            error.name = 'QuotaExceededError';
+            throw error;
+        },
+        removeItem() {},
+    };
+    const { component } = mount({
+        storage,
+        fetch: async () => {
+            throw new TypeError('Failed to fetch');
+        },
+    });
+
+    component.chooseWorkshop('1');
+    component.chooseRating('Tevreden');
+    await component.pending;
+
+    assert.equal(component.notice, STORAGE_FAILED_NOTICE);
+    assert.notEqual(component.notice, OFFLINE_NOTICE);
+});
+
+test('an unfinished choice is cleared after 20 seconds without a tap', () => {
+    const timers = [];
+    const { component } = mount({
+        idleSchedule(fn, delay) {
+            const timer = { fn, delay };
+            timers.push(timer);
+
+            return timer;
+        },
+        clearIdleTimer(timer) {
+            const index = timers.indexOf(timer);
+
+            if (index >= 0) {
+                timers.splice(index, 1);
+            }
+        },
+    });
+
+    component.chooseWorkshop('1');
+
+    assert.equal(component.workshopId, '1');
+    assert.equal(timers.at(-1)?.delay, IDLE_RESET_MS);
+
+    timers.at(-1).fn();
+
+    assert.equal(component.workshopId, '');
+    assert.equal(component.ratingText, '');
 });

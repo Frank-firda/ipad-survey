@@ -27,6 +27,18 @@ class PublicAnswersAndOptionsTest extends TestCase
             ->assertDontSee(route('register'), false);
     }
 
+    public function test_answers_code_page_has_a_back_link_and_unpairing_shows_a_dutch_notice(): void
+    {
+        $this->get(route('public.answers'))
+            ->assertOk()
+            ->assertSee('Terug')
+            ->assertSee(route('home'), false);
+
+        $this->get(route('home', ['ontkoppeld' => 1]))
+            ->assertOk()
+            ->assertSee('Deze iPad is ontkoppeld. Voer de koppelcode opnieuw in om verder te gaan.');
+    }
+
     public function test_public_answers_are_limited_to_the_pairing_code(): void
     {
         $first = $this->instanceWithResponse('iPad Hoofdingang', 'FIR-1111-AAAA', 'Alleen hoofdingang');
