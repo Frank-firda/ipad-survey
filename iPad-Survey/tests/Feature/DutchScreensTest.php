@@ -20,6 +20,7 @@ class DutchScreensTest extends TestCase
             ->assertSee('Profielgegevens')
             ->assertSee('Wachtwoord wijzigen')
             ->assertSee('Account verwijderen')
+            ->assertSee('De laatste beheerder kan het account niet verwijderen.')
             ->assertSee('Opslaan')
             ->assertDontSee('Profile Information')
             ->assertDontSee('Update Password')

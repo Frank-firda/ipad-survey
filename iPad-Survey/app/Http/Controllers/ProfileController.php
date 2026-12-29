@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ProfileController extends Controller
@@ -18,6 +20,7 @@ class ProfileController extends Controller
     {
         return view('profile.edit', [
             'user' => $request->user(),
+            'canDeleteAccount' => User::query()->count() > 1,
         ]);
     }
 
@@ -47,6 +50,14 @@ class ProfileController extends Controller
         ]);
 
         $user = $request->user();
+
+        $adminCount = User::query()->count();
+
+        if ($adminCount <= 1) {
+            throw ValidationException::withMessages([
+                'password' => 'De laatste beheerder kan het account niet verwijderen.',
+            ])->errorBag('userDeletion');
+        }
 
         Auth::logout();
 
