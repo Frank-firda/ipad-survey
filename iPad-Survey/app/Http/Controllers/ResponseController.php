@@ -403,15 +403,29 @@ class ResponseController extends Controller
 
     private function instanceFromCode(Request $request): ?IpadInstance
     {
+        $raw = $request->input('pairing_code');
+
+        if (is_string($raw) && mb_strlen($raw) > 64) {
+            throw ValidationException::withMessages([
+                'pairing_code' => 'De koppelcode is te lang.',
+            ]);
+        }
+
+        $request->merge([
+            'pairing_code' => PairingCode::normalize($raw),
+        ]);
+
         $data = $request->validate([
             'pairing_code' => ['required', 'string', 'max:20'],
         ], [
             'pairing_code.required' => 'Vul de koppelcode in.',
+            'pairing_code.string' => 'Vul de koppelcode in.',
+            'pairing_code.max' => 'De koppelcode is te lang.',
         ]);
 
         return IpadInstance::query()
             ->where('is_active', true)
-            ->where('pairing_code', PairingCode::normalize($data['pairing_code']))
+            ->where('pairing_code', $data['pairing_code'])
             ->first();
     }
 
