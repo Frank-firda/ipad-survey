@@ -206,13 +206,42 @@ class IpadInstanceController extends Controller
 
     public function destroy(IpadInstance $ipadInstance): RedirectResponse
     {
-        if ($ipadInstance->responses()->exists()) {
+        try {
+            $blocked = DB::transaction(function () use ($ipadInstance): bool {
+                $locked = IpadInstance::query()->whereKey($ipadInstance->id)->lockForUpdate()->first();
+
+                if (! $locked) {
+                    return false;
+                }
+
+                if ($locked->responses()->exists()) {
+                    return true;
+                }
+
+                $locked->delete();
+
+                return false;
+            });
+        } catch (QueryException $exception) {
+            if (! $this->isConstraintViolation($exception)) {
+                throw $exception;
+            }
+
+            SafeQueryExceptionLog::error(
+                'Failed to delete an iPad instance because related answers still exist.',
+                $exception,
+                'delete_ipad_instance',
+                $ipadInstance->id,
+            );
+
+            $blocked = true;
+        }
+
+        if ($blocked) {
             return redirect()
                 ->back(fallback: route('ipad-instances.show', $ipadInstance))
                 ->with('error', 'Deze iPad-instantie kan niet worden verwijderd omdat er al antwoorden aan gekoppeld zijn.');
         }
-
-        $ipadInstance->delete();
 
         return redirect()
             ->route('ipad-instances.index')
@@ -717,7 +746,17 @@ class IpadInstanceController extends Controller
                 ]);
             }
 
-            $workshop->delete();
+            try {
+                $workshop->delete();
+            } catch (QueryException $exception) {
+                if (! $this->isConstraintViolation($exception)) {
+                    throw $exception;
+                }
+
+                throw ValidationException::withMessages([
+                    'workshops' => 'De workshop "'.$workshop->text.'" kan niet worden losgekoppeld omdat er al antwoorden aan gekoppeld zijn.',
+                ]);
+            }
         });
     }
 
@@ -820,7 +859,17 @@ class IpadInstanceController extends Controller
                 ]);
             }
 
-            $option->delete();
+            try {
+                $option->delete();
+            } catch (QueryException $exception) {
+                if (! $this->isConstraintViolation($exception)) {
+                    throw $exception;
+                }
+
+                throw ValidationException::withMessages([
+                    'answer_options' => 'De antwoordoptie "'.$option->text.'" kan niet worden verwijderd omdat er al antwoorden aan gekoppeld zijn.',
+                ]);
+            }
         });
     }
 

@@ -232,6 +232,40 @@ test('renaming a saved custom workshop to a preset name keeps its id', () => {
     ]);
 });
 
+test('archive shows the Dutch server message when the last workshop cannot be archived', async () => {
+    const originalFetch = globalThis.fetch;
+    const originalConfirm = globalThis.confirm;
+    globalThis.confirm = () => true;
+    globalThis.fetch = async () => ({
+        ok: false,
+        async json() {
+            return {
+                archived: false,
+                message: 'De workshop kan niet worden gearchiveerd omdat iPad-instantie "iPad Hal" dan geen actieve workshop meer heeft.',
+            };
+        },
+    });
+
+    try {
+        const instanceFormState = form({
+            archiveUrl: '/workshop-archive',
+            selected: ['Workshop Techniek'],
+            rows: [{ id: 4, text: 'Workshop Techniek' }],
+        });
+
+        await instanceFormState.archiveWorkshop('Workshop Techniek', 4);
+
+        assert.equal(
+            instanceFormState.workshopNotice,
+            'De workshop kan niet worden gearchiveerd omdat iPad-instantie "iPad Hal" dan geen actieve workshop meer heeft.',
+        );
+        assert.equal(instanceFormState.presetVisible('Workshop Techniek'), true);
+    } finally {
+        globalThis.fetch = originalFetch;
+        globalThis.confirm = originalConfirm;
+    }
+});
+
 test('submit trims custom names without dropping the workshop id', () => {
     const instanceFormState = form({
         ids: { 'Eigen keuze': 6 },
