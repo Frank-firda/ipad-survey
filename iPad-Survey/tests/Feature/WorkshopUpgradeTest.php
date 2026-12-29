@@ -25,7 +25,7 @@ class WorkshopUpgradeTest extends TestCase
         ]);
 
         Artisan::call('migrate:fresh', ['--database' => 'upgrade']);
-        Artisan::call('migrate:rollback', ['--database' => 'upgrade', '--step' => 5]);
+        Artisan::call('migrate:rollback', ['--database' => 'upgrade', '--step' => 6]);
 
         $schema = Schema::connection('upgrade');
         $db = DB::connection('upgrade');

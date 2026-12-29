@@ -309,7 +309,7 @@ class ResponseController extends Controller
             return $earliest;
         }
 
-        return $answeredAt;
+        return $answeredAt->timezone(config('app.timezone'));
     }
 
     /**
