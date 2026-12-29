@@ -25,10 +25,13 @@ class WorkshopUpgradeTest extends TestCase
         ]);
 
         Artisan::call('migrate:fresh', ['--database' => 'upgrade']);
-        Artisan::call('migrate:rollback', ['--database' => 'upgrade', '--step' => 5]);
 
         $schema = Schema::connection('upgrade');
         $db = DB::connection('upgrade');
+
+        while ($schema->hasColumn('workshop_options', 'workshop_id')) {
+            Artisan::call('migrate:rollback', ['--database' => 'upgrade', '--step' => 1]);
+        }
 
         $this->assertFalse($schema->hasColumn('workshop_options', 'workshop_id'));
 
@@ -82,10 +85,10 @@ class WorkshopUpgradeTest extends TestCase
 
         $this->assertNotNull($first->workshop_id);
         $this->assertSame($first->workshop_id, $second->workshop_id);
-        $this->assertNotSame($first->workshop_id, $cased->workshop_id);
+        $this->assertNull($cased);
         $this->assertSame('Gedeelde workshop', $first->text);
         $this->assertSame('Gedeelde workshop', $db->table('workshops')->where('id', $first->workshop_id)->value('text'));
-        $this->assertSame('gedeelde workshop', $db->table('workshops')->where('id', $cased->workshop_id)->value('text'));
+        $this->assertSame(1, $db->table('workshops')->whereRaw('lower(text) = ?', ['gedeelde workshop'])->count());
         $this->assertSame($firstOptionId, (int) $db->table('responses')->where('id', $responseId)->value('workshop_option_id'));
         $this->assertSame('Tevreden', $db->table('responses')->where('id', $responseId)->value('answer_text'));
         $this->assertSame(1, $db->table('responses')->count());
