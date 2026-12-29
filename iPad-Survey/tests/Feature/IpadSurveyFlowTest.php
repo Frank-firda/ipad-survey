@@ -128,6 +128,7 @@ class IpadSurveyFlowTest extends TestCase
         $page->assertOk()
             ->assertSee('Workshop Techniek')
             ->assertSee('Workshop Media & Design')
+            ->assertSee('break-words', false)
             ->assertSee('Tevreden')
             ->assertSee('Slecht')
             ->assertSee('chooseWorkshop')
@@ -201,6 +202,29 @@ class IpadSurveyFlowTest extends TestCase
         $this->post(route('kiosk.pair.store'), ['pairing_code' => $instance->pairing_code])
             ->assertRedirect(route('kiosk.survey'));
         $this->get(route('kiosk.survey'))->assertOk()->assertSee('Hoe heb je dit ervaren?');
+    }
+
+    public function test_kiosk_wraps_workshop_tiles_when_there_are_more_than_four(): void
+    {
+        $instance = IpadInstance::create([
+            'name' => 'iPad Hoofdingang',
+            'question_text' => 'Hoe heb je dit ervaren?',
+            'pairing_code' => 'FIR-TILE-0001',
+        ]);
+
+        foreach (['Een', 'Twee', 'Drie', 'Vier', 'Vijf', 'Zes'] as $name) {
+            $instance->workshopOptions()->create(['text' => 'Workshop '.$name]);
+        }
+
+        $instance->answerOptions()->create(['value' => 1, 'text' => 'Ontevreden', 'sort_order' => 1]);
+        $instance->answerOptions()->create(['value' => 2, 'text' => 'Tevreden', 'sort_order' => 2]);
+
+        $this->post(route('kiosk.pair.store'), ['pairing_code' => $instance->pairing_code]);
+        $this->get(route('kiosk.survey'))
+            ->assertOk()
+            ->assertSee('grid-template-columns: repeat(3, minmax(0, 1fr));', false)
+            ->assertSee('break-words', false)
+            ->assertSee('Workshop Zes');
     }
 
     public function test_answers_can_be_exported_as_a_filtered_spreadsheet(): void

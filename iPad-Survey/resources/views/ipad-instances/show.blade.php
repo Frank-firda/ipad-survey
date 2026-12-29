@@ -4,7 +4,7 @@
         ['label' => $ipadInstance->name],
     ]" />
 
-    <div class="px-4 pb-8 pt-[30px] sm:px-6 lg:px-[68px]" x-data="{ confirmDelete: false }">
+    <div class="px-4 pb-8 pt-[30px] sm:px-5 xl:px-10" x-data="{ confirmDelete: false }">
         @if (session('status'))
             <div role="status" class="alert-success mb-5">{{ session('status') }}</div>
         @endif
@@ -65,7 +65,7 @@
 
         <section class="panel mt-5">
             <div class="flex flex-wrap items-center justify-between gap-3 bg-firda-line px-5 py-3.5">
-                <h2 class="text-[12px] font-semibold text-firda-muted">Recente antwoorden</h2>
+                <h2 class="text-[12px] font-semibold text-firda-ink">Recente antwoorden</h2>
                 <a href="{{ route('responses.index', ['instance' => $ipadInstance->id]) }}" class="text-[12px] font-semibold text-firda-primary underline underline-offset-2">Alle antwoorden bekijken</a>
             </div>
             @forelse ($ipadInstance->responses as $response)

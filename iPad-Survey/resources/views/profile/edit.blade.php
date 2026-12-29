@@ -4,7 +4,7 @@
         ['label' => 'Instellingen'],
     ]" />
 
-    <div class="px-4 py-7 sm:px-6 lg:px-[68px]">
+    <div class="px-4 py-7 sm:px-5 xl:px-10">
         <x-page-heading title="Instellingen" description="Beheer je accountgegevens, wachtwoord en toegang." />
 
         <div class="max-w-3xl space-y-6">
