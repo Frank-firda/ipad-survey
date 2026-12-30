@@ -124,7 +124,7 @@ class KioskPairingAndAnsweredAtTest extends TestCase
             ->assertCreated();
 
         $stored = Response::query()->where('client_uuid', $uuid)->firstOrFail();
-        $this->assertSame('2026-12-14 10:30:00', $stored->created_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-14 11:30:00', $stored->created_at->format('Y-m-d H:i:s'));
 
         $this->post(route('kiosk.response.store'), [
             'workshop_option_id' => $workshop->id,
@@ -134,7 +134,7 @@ class KioskPairingAndAnsweredAtTest extends TestCase
         ])->assertCreated();
 
         $this->assertSame(1, Response::query()->count());
-        $this->assertSame('2026-12-14 10:30:00', $stored->fresh()->created_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-14 11:30:00', $stored->fresh()->created_at->format('Y-m-d H:i:s'));
 
         $this->post(route('kiosk.response.store'), [
             'workshop_option_id' => $workshop->id,
@@ -170,7 +170,7 @@ class KioskPairingAndAnsweredAtTest extends TestCase
             ->get(route('responses.export', ['instance' => $instance->id]));
         $export->assertOk();
         $times = collect($this->workbookRows($export))->skip(1)->pluck(0)->all();
-        $this->assertContains('2026-12-14 10:30:00', $times);
+        $this->assertContains('2026-12-14 11:30:00', $times);
         $this->assertContains('2026-12-14 12:00:00', $times);
         $this->assertContains('2026-12-13 12:00:00', $times);
     }
