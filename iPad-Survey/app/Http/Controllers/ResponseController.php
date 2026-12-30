@@ -205,7 +205,9 @@ class ResponseController extends Controller
         $answeredAt = $this->resolveAnsweredAt($data['answered_at'] ?? null);
 
         try {
-            DB::transaction(function () use ($instance, $answerOption, $workshopOption, $clientUuid, $answeredAt): void {
+            $foreignClientUuid = false;
+
+            DB::transaction(function () use ($instance, $answerOption, $workshopOption, $clientUuid, $answeredAt, &$foreignClientUuid): void {
                 $attributes = [
                     'ipad_instance_id' => $instance->id,
                     'answer_option_id' => $answerOption->id,
@@ -215,18 +217,35 @@ class ResponseController extends Controller
                 ];
 
                 if ($clientUuid) {
-                    $response = Response::query()->firstOrCreate(
-                        ['client_uuid' => $clientUuid],
-                        $attributes,
-                    );
+                    $existing = Response::query()->where('client_uuid', $clientUuid)->first();
+
+                    if ($existing) {
+                        $foreignClientUuid = (int) $existing->ipad_instance_id !== (int) $instance->id;
+
+                        return;
+                    }
+
+                    $instance->responses()->create($attributes + ['client_uuid' => $clientUuid]);
 
                     return;
                 }
 
                 $instance->responses()->create($attributes);
             });
+
+            if ($foreignClientUuid) {
+                return $this->foreignClientUuidResponse($request);
+            }
         } catch (UniqueConstraintViolationException $exception) {
-            if (! $clientUuid || ! Response::query()->where('client_uuid', $clientUuid)->exists()) {
+            $existing = $clientUuid
+                ? Response::query()->where('client_uuid', $clientUuid)->first()
+                : null;
+
+            if ($existing && (int) $existing->ipad_instance_id !== (int) $instance->id) {
+                return $this->foreignClientUuidResponse($request);
+            }
+
+            if (! $existing) {
                 SafeQueryExceptionLog::error(
                     'Failed to save a kiosk response.',
                     $exception,
@@ -277,6 +296,22 @@ class ResponseController extends Controller
         }
 
         return redirect()->route('kiosk.survey')->with('response_saved', true);
+    }
+
+    private function foreignClientUuidResponse(Request $request): JsonResponse|RedirectResponse
+    {
+        $message = 'Dit antwoord-id hoort bij een andere iPad. Probeer het opnieuw.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'saved' => false,
+                'message' => $message,
+            ], 422);
+        }
+
+        return back()
+            ->withInput()
+            ->with('response_error', $message);
     }
 
     private function resolveAnsweredAt(mixed $value): Carbon

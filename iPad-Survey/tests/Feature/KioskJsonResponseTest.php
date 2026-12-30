@@ -161,6 +161,65 @@ class KioskJsonResponseTest extends TestCase
         $this->assertSame(1, Response::query()->count());
     }
 
+    public function test_a_client_uuid_from_another_ipad_is_rejected(): void
+    {
+        [$instance, $workshop, $answer] = $this->pairedKiosk();
+        $uuid = '6ba7b812-9dad-11d1-80b4-00c04fd430c8';
+
+        $other = IpadInstance::create([
+            'name' => 'Andere iPad',
+            'question_text' => 'Vraag',
+            'pairing_code' => 'FIR-UUID-0002',
+        ]);
+        $otherWorkshop = $other->workshopOptions()->create(['text' => 'Workshop Zorg']);
+        $otherAnswer = $other->answerOptions()->create([
+            'value' => 2,
+            'text' => 'Neutraal',
+            'sort_order' => 1,
+        ]);
+        $other->responses()->create([
+            'workshop_option_id' => $otherWorkshop->id,
+            'answer_option_id' => $otherAnswer->id,
+            'answer_text' => 'Neutraal',
+            'client_uuid' => $uuid,
+        ]);
+
+        $this->withHeader('Accept', 'application/json')
+            ->post(route('kiosk.response.store'), [
+                'workshop_option_id' => $workshop->id,
+                'answer_option_id' => $answer->id,
+                'client_uuid' => $uuid,
+            ])
+            ->assertUnprocessable()
+            ->assertExactJson([
+                'saved' => false,
+                'message' => 'Dit antwoord-id hoort bij een andere iPad. Probeer het opnieuw.',
+            ]);
+
+        $this->assertSame(1, Response::query()->count());
+        $this->assertDatabaseHas('responses', [
+            'ipad_instance_id' => $other->id,
+            'client_uuid' => $uuid,
+            'answer_text' => 'Neutraal',
+        ]);
+        $this->assertDatabaseMissing('responses', [
+            'ipad_instance_id' => $instance->id,
+            'client_uuid' => $uuid,
+        ]);
+
+        $this->flushHeaders()
+            ->from(route('kiosk.survey'))
+            ->post(route('kiosk.response.store'), [
+                'workshop_option_id' => $workshop->id,
+                'answer_option_id' => $answer->id,
+                'client_uuid' => $uuid,
+            ])
+            ->assertRedirect(route('kiosk.survey'))
+            ->assertSessionHas('response_error', 'Dit antwoord-id hoort bij een andere iPad. Probeer het opnieuw.');
+
+        $this->assertSame(1, Response::query()->count());
+    }
+
     public function test_client_uuid_migration_is_idempotent(): void
     {
         $this->assertTrue(Schema::hasColumn('responses', 'client_uuid'));
