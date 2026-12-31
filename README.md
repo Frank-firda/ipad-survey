@@ -25,7 +25,7 @@ Het systeem bestaat uit twee onderdelen:
 - Voorkomen dat bezoekers toegang krijgen tot de beheerdersomgeving.
 
 ### Beheerdersomgeving
-- Inloggen met een gebruikersnaam en wachtwoord.
+- Inloggen met een e-mailadres en wachtwoord.
 - Een overzicht bekijken van actieve iPad-instanties.
 - Nieuwe iPad-instanties aanmaken.
 - Workshops aan iPad-instanties koppelen.
@@ -68,7 +68,7 @@ De iPad en beheerdersomgeving maken gebruik van dezelfde webapplicatie.
 Bij de ontwikkeling wordt rekening gehouden met de beveiliging van de applicatie.
 
 Belangrijke aandachtspunten:
-- De beheerdersomgeving is beveiligd met een gebruikersnaam en wachtwoord.
+- De beheerdersomgeving is beveiligd met een e-mailadres en wachtwoord.
 - Bezoekers mogen geen toegang krijgen tot de beheerdersomgeving.
 - Koppelcodes worden gecontroleerd voordat een iPad wordt gekoppeld.
 - Wachtwoorden mogen niet als leesbare tekst in de database worden opgeslagen.
